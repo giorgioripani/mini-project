@@ -8,33 +8,32 @@ class CamData:
         self.D = D
         self.size = size
 
-class Undistorter:
-    def __init__(self, cam_data: CamData, map1, map2, K_new: np.ndarray):
-        self.cam_data = cam_data
-        self.map1 = map1
-        self.map2 = map2
-        self.K_new = K_new
+ROOT = Path(__file__).resolve().parent
+CALIB_FILES = {
+    "cam0":    ROOT / "data/EDS/calib.yaml",
+    "cam1":    ROOT / "data/EDS/calib.yaml",
+    "map_cam": ROOT / "outputs/wp1/map_camera.yaml",
+}
 
-
-def read_cam_intrinsics(cam: str) -> CamData:
+def read_cam_intrinsics(camera: str) -> CamData:
     """
-    "cam0", "cam1"
+    "cam0", "cam1", "map_cam"
     """
-    calib_path = Path.home() / "mini-project/data/EDS/calib.yaml"
+    if camera not in CALIB_FILES:
+        raise ValueError(f"unknown camera '{camera}', expected one of {list(CALIB_FILES)}")
     
-    with open(calib_path) as file:
-        calib = yaml.safe_load(file)
-    cam0 = calib[cam]
+    with open(CALIB_FILES[camera]) as file:
+        cam = yaml.safe_load(file)[camera]
 
-    fx, fy, cx, cy = cam0["intrinsics"]
+    fx, fy, cx, cy = cam["intrinsics"]
     K = np.array([
         [fx, 0, cx],
         [0, fy, cy],
         [0, 0, 1],
     ])
 
-    D = np.array(cam0["distortion_coeffs"])
-    W, H = cam0["resolution"]
+    D = np.array(cam["distortion_coeffs"])
+    W, H = cam["resolution"]
     img_size = tuple((W, H))
 
     return CamData(K, D, img_size)
