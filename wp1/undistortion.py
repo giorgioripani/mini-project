@@ -6,6 +6,7 @@ While doing so we return the undistortion map to the caller
 import cv2
 from pathlib import Path
 from tqdm import tqdm
+import yaml
 import numpy as np
 
 from loaders import read_cam_intrinsics, CamData
@@ -46,6 +47,19 @@ def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0
     # Create a txt file with the intrinsics of the new camera
     W, H = cam.size
     fx, fy, cx, cy = K_new[0, 0], K_new[1, 1], K_new[0, 2], K_new[1, 2]
+
+    map_cam = {
+    "map_cam": {
+        "camera_model": "pinhole",
+        "intrinsics": [float(fx), float(fy), float(cx), float(cy)],
+        "distortion_model": "radtan",
+        "distortion_coeffs": [0.0, 0.0, 0.0, 0.0],
+        "resolution": [int(W), int(H)],
+        }
+    }
+    with open(dst_dir / "map_camera.yaml", "w") as f:
+        yaml.safe_dump(map_cam, f, sort_keys=False, default_flow_style=None)
+
     (dst_dir / "map_camera.txt").write_text(f"PINHOLE {W} {H} {fx:.6f} {fy:.6f} {cx:.6f} {cy:.6f}\n")
 
     new_cam = CamData(K = K_new, D = np.zeros(4), size = cam.size)
