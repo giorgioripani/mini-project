@@ -9,7 +9,7 @@ from tqdm import tqdm
 import yaml
 import numpy as np
 
-from loaders import read_cam_intrinsics, CamData
+from loaders import load_cam_intrinsics, CamData
 
 
 def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0.0, overwrite: bool = False) -> list[CamData, np.ndarray, np.ndarray]:
@@ -21,7 +21,7 @@ def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0
     """
     src_dir, dst_dir = Path(src_dir), Path(dst_dir) # Convert strings into paths
 
-    cam = read_cam_intrinsics("cam0")
+    cam = load_cam_intrinsics("cam0")
 
     K_new, _ = cv2.getOptimalNewCameraMatrix(cam.K, cam.D, cam.size, alpha = alpha, newImgSize = cam.size)
     map1, map2 = cv2.initUndistortRectifyMap(cam.K, cam.D, None, K_new, cam.size, cv2.CV_32FC1)
