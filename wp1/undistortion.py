@@ -1,0 +1,53 @@
+"""
+This function takes every distorted image from \data\EDS\01_peanuts_light and creates another forlder with undistorted images.
+While doing so we return the undistortion map to the caller
+"""
+
+import cv2
+from pathlib import Path
+from tqdm import tqdm
+import numpy as np
+
+from loaders import read_cam_intrinsics, CamData
+
+
+def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0.0, overwrite: bool = False) -> list[CamData, np.ndarray, np.ndarray]:
+    """
+    src_dir = Directory of DISTORTED imgs
+    dst_dir = Directory of UNDISTORTED imgs
+
+    Size is the preserved!
+    """
+    src_dir, dst_dir = Path(src_dir), Path(dst_dir) # Convert strings into paths
+
+    cam = read_cam_intrinsics("cam0")
+
+    K_new, _ = cv2.getOptimalNewCameraMatrix(cam.K, cam.D, cam.size, alpha = alpha, newImgSize = cam.size)
+    map1, map2 = cv2.initUndistortRectifyMap(cam.K, cam.D, None, K_new, cam.size, cv2.CV_32FC1)
+
+    # Create a new folder with the undistorted images
+    img_dir = dst_dir / "undistorted"
+    img_dir.mkdir(parents=True, exist_ok=True)
+
+    frames = sorted(src_dir.glob("frame_*.png"))
+    if not frames:
+        raise FileNotFoundError(f"no frames in {src_dir}")
+
+    for src in tqdm(frames, desc="undistort"):
+        dst = img_dir / src.name
+        if dst.exists() and not overwrite:
+            continue
+        img = cv2.imread(str(src))
+        if img is None:
+            raise IOError(f"cannot read {src}")
+        und = cv2.remap(img, map1, map2, cv2.INTER_LINEAR)
+        cv2.imwrite(str(dst), und)
+
+    # Create a txt file with the intrinsics of the new camera
+    W, H = cam.size
+    fx, fy, cx, cy = K_new[0, 0], K_new[1, 1], K_new[0, 2], K_new[1, 2]
+    (dst_dir / "map_camera.txt").write_text(f"PINHOLE {W} {H} {fx:.6f} {fy:.6f} {cx:.6f} {cy:.6f}\n")
+
+    new_cam = CamData(K = K_new, D = np.zeros(4), size = cam.size)
+
+    return [new_cam, map1, map2]
