@@ -8,6 +8,9 @@ outputs/
 *.h5
 *.bag
 
+# hloc's code, cloned here by pip (editable install from environment.yml); not our code
+src/hloc/
+
 # Python cache (created automatically when code runs)
 __pycache__/
 *.pyc
