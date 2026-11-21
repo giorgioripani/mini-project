@@ -1,2 +1,22 @@
+# Dataset and results (shared via polybox, never in git)
 data/
 outputs/
+
+# Downloaded archives and big data files
+*.tgz
+*.zip
+*.h5
+*.bag
+
+# Python cache (created automatically when code runs)
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environments and editor settings
+.venv/
+venv/
+.vscode/
+.idea/
