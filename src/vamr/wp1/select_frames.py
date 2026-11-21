@@ -1,16 +1,22 @@
 import shutil
 from pathlib import Path
 import numpy as np
-from loaders import load_timestamps
+from vamr.eds_io import load_frame_times, frame_name
 import math
 import shutil
 
 
-def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, query_offset: int = 5) -> list[int]:
+def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, query_offset: int = 5, seq: str = "01_peanuts_light") -> list[int]:
     """
-    _dir: directories of undistorted images, timestaps and destination
+    und_dir: directory of the undistorted images
+    out_dir: output directory (outputs/wp1). Following README_roles.md (Person 1) it writes:
+        images/map/*.png           map frames (one every `stride` frames)
+        images/query_frames/*.png  held-out frames (offset `query_offset`), for the baseline
+        map_frames.csv             name,t [s] for every map and held-out frame,
+                                   names relative to images/ (e.g. map/frame_0000000040.png)
     stride: one frame every x frames
     query_offset: frames for the baseline
+    seq: EDS sequence the frames come from
     """
 
     und_dir, out_dir = Path(und_dir), Path(out_dir)
@@ -18,7 +24,8 @@ def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
     if not (0 < query_offset < stride):
         raise ValueError(f"query_offset not in [0, stride]")
 
-    times = load_timestamps("all")
+    frame_times = load_frame_times(seq)                          # (F,) seconds
+    times = {frame_name(i): float(t) for i, t in enumerate(frame_times)}
 
     files = sorted(times)               # ['frame_0000000000.png', 'frame_0000000001.png', ...]
 
@@ -28,21 +35,24 @@ def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
     query_files = [f for f in files[query_offset::stride] if f in clean]
 
 
-    for sub, files_set, csv  in [("map", map_files, "map_files.csv"), ("query", query_files, "query_files.csv")]:
-        
-        rows = []
-        sub_dir = out_dir / sub
+    images_dir = out_dir / "images"
+    rows = []
+
+    for sub, files_set in [("map", map_files), ("query_frames", query_files)]:
+
+        sub_dir = images_dir / sub
         sub_dir.mkdir(parents = True, exist_ok = True)
 
         for file in files_set:
             shutil.copy2(und_dir / file, sub_dir / file)
-            rows.append((f"{file}", times[file]))
+            rows.append((f"{sub}/{file}", times[file]))     # name relative to images/
 
-        rows.sort(key=lambda r: r[1])
-        with open(sub_dir / csv, "w") as fh:
-            fh.write("name,t\n")
-            for (name, t) in rows:
-                fh.write(f"{name},{t:.6f}\n")
+    # One csv for map and held-out frames, sorted by time
+    rows.sort(key=lambda r: r[1])
+    with open(out_dir / "map_frames.csv", "w") as fh:
+        fh.write("name,t\n")
+        for (name, t) in rows:
+            fh.write(f"{name},{t:.6f}\n")
 
     return [len(files), len(clean), len(map_files), len(query_files)]
 
