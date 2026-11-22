@@ -19,6 +19,8 @@ dependencies:
       # hloc also installs pycolmap, kornia and LightGlue itself (don't list LightGlue again:
       # pip sees two different sources and fails).
       - -e git+https://github.com/cvg/Hierarchical-Localization.git#egg=hloc
+      # Our own code (src/vamr), editable, so `import vamr` works from any folder (see pyproject.toml)
+      - -e .
       # Data loading (events.h5 uses LZF compression, which h5py reads natively)
       - h5py
       - hdf5plugin
