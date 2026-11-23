@@ -80,7 +80,7 @@ def load_frame_times(seq: str="01_peanuts_light", data_root: str | Path = DATA_R
     default seq ="01_peanuts_light"
 
     Reads <data_root>/<seq>/images_timestamps.txt (which contains for every frame its timestamp, in microseconds).
-    Returns an array of shape (F,), in which every element i is the time of frame_name(i).
+    Returns an array of shape (F,), in which every element i is the time of frame_name(i) in seconds.
     """
     t_us = np.loadtxt(Path(data_root) / seq / "images_timestamps.txt", dtype=np.int64)
     return t_us.astype(np.float64) * 1e-6
