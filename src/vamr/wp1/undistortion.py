@@ -65,3 +65,18 @@ def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0
     new_cam = CamData(K = K_new, D = np.zeros(4), size = cam.size)
 
     return [new_cam, map1, map2]
+
+
+
+def read_map_intrinsics(path: str | Path) -> tuple[int, int, list[float]]:
+    """
+    Reads map_camera.txt, written by undistort_dataset.
+
+    Format: 'PINHOLE W H fx fy cx cy', COLMAP pixel convention (top-left pixel centre = (0.5, 0.5)).
+    Returns (W, H, [fx, fy, cx, cy]).
+    For an OpenCV K matrix subtract 0.5 from cx and cy.
+    """
+    model, W, H, *params = Path(path).read_text().split()
+    if model != "PINHOLE" or len(params) != 4:
+        raise ValueError(f"expected 'PINHOLE W H fx fy cx cy' in {path}")
+    return int(W), int(H), [float(p) for p in params]
