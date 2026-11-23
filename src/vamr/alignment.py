@@ -7,7 +7,7 @@ similarity transform that moves it into the ground-truth frame, in metres:
     x_gt = s * R @ x_model + t
 
 using both the camera centres and the camera orientations of the map frames.
-Works with pycolmap 0.6, 3.x and 4.x.
+Written for pycolmap >= 3.13, the version required by hloc.
 """
 
 import csv
@@ -55,10 +55,11 @@ class Sim3:
         return S
 
 
-
 def load_map_frame_times(path: str | Path = WP1_DIR / "map_frames.csv") -> dict[str, float]:
     """
     Read map_frames.csv (columns name, t) into {image name: time in seconds}.
+    this creates a dictionary that connects every image to its timestamps 
+    map_frames.csv contains both the images for the sfm and the heldout images
     """
     with open(path, newline="") as file:
         return {row["name"]: float(row["t"]) for row in csv.DictReader(file)}
@@ -70,33 +71,47 @@ def model_camera_poses(model: pycolmap.Reconstruction) -> dict[str, tuple[np.nda
     COLMAP stores world-to-camera poses (x_cam = R x_world + t), so R_world_cam = R.T and c = -R.T t.
     """
     poses = {}
-    for image in _registered_images(model):
-        R_cam_world, t_cam_world = _cam_from_world(image)
-        poses[image.name] = (R_cam_world.T, -R_cam_world.T @ t_cam_world)
+    for image_id in model.reg_image_ids():# we read all the registred IDs
+        image = model.images[image_id]
+        cam_from_world = image.cam_from_world()
+        R_cam_world = cam_from_world.rotation.matrix()
+        t_cam_world = cam_from_world.translation
+        poses[image.name] = (R_cam_world.T, -R_cam_world.T @ t_cam_world)# we create for every function the pose which is a tuple of R_world_cam and t_world_cam
     return poses
 
 
 def umeyama(src: np.ndarray, dst: np.ndarray) -> Sim3:
-    """Closed-form similarity that best maps the points src (N, 3) onto dst (N, 3), in least squares."""
-    mu_src = src.mean(axis=0)
-    mu_dst = dst.mean(axis=0)
+    """
+    Closed-form similarity that best maps the points src (N, 3) onto dst (N, 3), in least squares.
+    src: camera positions obtained by the sfm 
+    dst:gt camera centers
+    """
+    # i do the mean value of both with the values on the rows
+    mu_src = src.mean(axis=0)# average position of the src
+    mu_dst = dst.mean(axis=0)# average position of the dst
+
+    # iget the values with mean zero 
     src_c = src - mu_src
     dst_c = dst - mu_dst
 
-    Sigma = dst_c.T @ src_c / len(src)
-    U, D, Vt = np.linalg.svd(Sigma)
-    S = np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))])
+    Sigma = dst_c.T @ src_c / len(src)# we obtain in this way the covariance matrix( since covariance is the average of products)
+    U, D, Vt = np.linalg.svd(Sigma)# i do the svd on sigma 
+    S = np.diag([1.0, 1.0, np.sign(np.linalg.det(U @ Vt))])# from the result on sigma i can compute S
 
-    R = U @ S @ Vt
-    s = np.trace(np.diag(D) @ S) / np.mean(np.sum(src_c**2, axis=1))
-    t = mu_dst - s * R @ mu_src
+    R = U @ S @ Vt# this the formula that comes out for R
+    s = np.trace(np.diag(D) @ S) / np.mean(np.sum(src_c**2, axis=1))# this is the formula to get s
+    t = mu_dst - s * R @ mu_src# from r and s i get t
     return Sim3(s, R, t)
 
 
 def alignment_errors(
     sim: Sim3, c_model: np.ndarray, R_model: np.ndarray, c_gt: np.ndarray, R_gt: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Position error (N,) in metres and rotation error (N,) in degrees of every camera after alignment."""
+    """
+    after applying sim, gives each camera's position error (metres) and rotation error (degrees) against the GT.
+    c_model, shape (N, 3): row i is the centre of camera i in the map's coordinates (arbitrary scale and axes).
+    R_model, shape (N, 3, 3): matrix i is the camera→world rotation of camera i in the map's coordinates, R^T of COLMAP's pose
+    """
     pos_err = np.linalg.norm(sim.apply(c_model) - c_gt, axis=1)
     R_diff = np.transpose(R_gt, (0, 2, 1)) @ sim.R @ R_model
     rot_err = np.degrees(Rotation.from_matrix(R_diff).magnitude())
@@ -104,11 +119,11 @@ def alignment_errors(
 
 
 def refine(
-    sim: Sim3,
-    c_model: np.ndarray,
-    R_model: np.ndarray,
-    c_gt: np.ndarray,
-    R_gt: np.ndarray,
+    sim: Sim3,# it starts from udeyama
+    c_model: np.ndarray,# position cameras is sfm
+    R_model: np.ndarray,# orientation cameras in sfm
+    c_gt: np.ndarray,# position cameras is gt
+    R_gt: np.ndarray,# orientation cameras in sfm
     rot_weight: float = 1.0,
 ) -> Sim3:
     """
@@ -116,19 +131,20 @@ def refine(
     Every camera gives 3 position residuals (metres) and 3 rotation residuals (radians * rot_weight),
     so rot_weight = 1 m/rad makes 1 degree of rotation error count like 1.7 cm of position error.
     """
-    R_gt_inv = Rotation.from_matrix(R_gt).inv()
+    # it creates scipy object that contains the N rotations and then inverts them 
+    R_gt_inv = Rotation.from_matrix(R_gt).inv()# for the gt it also has to reverse it so it is the same as the R_model 
     rot_model = Rotation.from_matrix(R_model)
 
     def residuals(x: np.ndarray) -> np.ndarray:
-        R = Rotation.from_rotvec(x[:3])
-        candidate = Sim3(np.exp(x[6]), R.as_matrix(), x[3:6])
-        pos_res = candidate.apply(c_model) - c_gt
-        rot_res = (R_gt_inv * R * rot_model).as_rotvec() * rot_weight
-        return np.concatenate([pos_res.ravel(), rot_res.ravel()])
+        R = Rotation.from_rotvec(x[:3])# turns the first three numbers of the input x in a rotation
+        candidate = Sim3(np.exp(x[6]), R.as_matrix(), x[3:6])# builds the similarity with the other 4 elements of x, the scale is stored as exponential so it is always positive
+        pos_res = candidate.apply(c_model) - c_gt#we use the similarity on c_model and compute the position of the center error
+        rot_res = (R_gt_inv * R * rot_model).as_rotvec() * rot_weight# we compute the rotation error, Multiplying by the inverse of the true orientation leaves only the error rotation, which is the identity if they agree
+        return np.concatenate([pos_res.ravel(), rot_res.ravel()]) # we return the error flattened with ravel(), goes from 3xN to 3N
 
-    x0 = np.concatenate([Rotation.from_matrix(sim.R).as_rotvec(), sim.t, [np.log(sim.s)]])
-    x = least_squares(residuals, x0).x
-    return Sim3(np.exp(x[6]), Rotation.from_rotvec(x[:3]).as_matrix(), x[3:6])
+    x0 = np.concatenate([Rotation.from_matrix(sim.R).as_rotvec(), sim.t, [np.log(sim.s)]])# we transform sim which will be udeyama in the x initial guess
+    x = least_squares(residuals, x0).x# we do the least square estimation and extract the value we liked
+    return Sim3(np.exp(x[6]), Rotation.from_rotvec(x[:3]).as_matrix(), x[3:6])# we return the similarity
 
 
 def align_model_to_gt(
@@ -161,43 +177,49 @@ def align_model_to_gt(
     if not isinstance(gt, PoseInterpolator):
         gt = PoseInterpolator(gt)
 
-    times_by_file = {Path(name).name: t for name, t in frame_time.items()}
-    names, c_model, R_model, times = [], [], [], []
-    for name, (R_world_cam, c) in model_camera_poses(model).items():
-        t = times_by_file.get(Path(name).name)
+    times_by_file = {Path(name).name: t for name, t in frame_time.items()}# creates a new dictionary in which the key is the photo name, not the path
+    names, c_model, R_model, times = [], [], [], []# we initialize these lists
+    for name, (R_world_cam, c) in model_camera_poses(model).items():# from the model we extract the position + orientation of all the cameras centers
+        t = times_by_file.get(Path(name).name)# we get the timestamp
         if t is None or not gt.t_start <= t <= gt.t_end:
             continue
+        # we fill the lists with the parameters with all the frames in the camera frames
         names.append(name)
         R_model.append(R_world_cam)
         c_model.append(c)
         times.append(t)
 
     if len(names) < 3:
-        raise ValueError(f"only {len(names)} map images have both a pose and a ground-truth time")
+        raise ValueError(f"only {len(names)} map images have both a pose and a ground-truth time")# since it is taken from the csv file it is the data that has both ground truth and pose
 
+    # we transform in numpy array
     c_model = np.array(c_model)
     R_model = np.array(R_model)
-    R_gt, c_gt = gt(np.array(times))
+    R_gt, c_gt = gt(np.array(times))# from the gt function i get the interpolation of the ground truth with the timestamp
 
     inlier = np.ones(len(names), dtype=bool)
     for _ in range(2):
-        sim = umeyama(c_model[inlier], c_gt[inlier])
-        sim = refine(sim, c_model[inlier], R_model[inlier], c_gt[inlier], R_gt[inlier], rot_weight)
-        pos_err, rot_err = alignment_errors(sim, c_model, R_model, c_gt, R_gt)
-        threshold = max(outlier_factor * np.median(pos_err), min_outlier_error)
-        inlier = pos_err <= threshold
+        sim = umeyama(c_model[inlier], c_gt[inlier])# i do the udeyama initial guess
+        sim = refine(sim, c_model[inlier], R_model[inlier], c_gt[inlier], R_gt[inlier], rot_weight)# i refine 
+        pos_err, rot_err = alignment_errors(sim, c_model, R_model, c_gt, R_gt)#i compute the error after the refinment
+        threshold = max(outlier_factor * np.median(pos_err), min_outlier_error)# if the error is too big i call it an outlier
+        inlier = pos_err <= threshold# we define this bool to see if one frame is an outlier or not
 
     return {"sim": sim, "names": np.array(names), "pos_err": pos_err, "rot_err": rot_err, "inlier": inlier}
 
 
 def transform_model(model: pycolmap.Reconstruction, sim: Sim3) -> None:
-    """Apply sim to the model in place: 3D points and camera poses move into the new frame."""
-    quat_xyzw = Rotation.from_matrix(sim.R).as_quat()
-    model.transform(pycolmap.Sim3d(sim.s, pycolmap.Rotation3d(quat_xyzw), sim.t))
+    """
+    Apply sim to the model, it doesn't return anything but changes the instance of the model so now i has the similarity transform applied
+    """
+    quat_xyzw = Rotation.from_matrix(sim.R).as_quat()# i transform sim R of the similarity transform in a quaternion 
+    model.transform(pycolmap.Sim3d(sim.s, pycolmap.Rotation3d(quat_xyzw), sim.t))# i apply the similarity transform to the model
 
 
-def alignment_report(result: dict) -> str:
-    """Text for alignment.txt: scale and residuals of the alignment."""
+def alignment_report(result: dict) -> str:#takes as input the result dictionary and uses it to create the report
+    """
+    Text for alignment.txt: scale and residuals of the alignment.
+    """
     sim = result["sim"]
     inlier = result["inlier"]
     pos_cm = result["pos_err"][inlier] * 100
@@ -217,41 +239,25 @@ def alignment_report(result: dict) -> str:
 
 
 def align_map(
-    sfm_dir: str | Path = WP1_DIR / "sfm",
-    out_dir: str | Path = WP1_DIR / "sfm_aligned",
-    frames_csv: str | Path = WP1_DIR / "map_frames.csv",
-    report_path: str | Path = WP1_DIR / "alignment.txt",
-    seq: str = "01_peanuts_light",
-) -> dict:
+    sfm_dir: str | Path = WP1_DIR / "sfm",# the directory of the sfm folder
+    out_dir: str | Path = WP1_DIR / "sfm_aligned",# where to write the aligned map
+    frames_csv: str | Path = WP1_DIR / "map_frames.csv",# the directory of map_frames.csv
+    report_path: str | Path = WP1_DIR / "alignment.txt",#where to write the report
+    seq: str = "01_peanuts_light",# the sequence
+) -> dict:# returns the result dictionary
     """Align the SfM map of WP1 to the ground truth and write sfm_aligned/ and alignment.txt."""
     model = pycolmap.Reconstruction(str(sfm_dir))
     result = align_model_to_gt(model, load_map_frame_times(frames_csv), load_groundtruth(seq))
 
     transform_model(model, result["sim"])
     Path(out_dir).mkdir(parents=True, exist_ok=True)
-    model.write(str(out_dir))
+    model.write(str(out_dir))# writes the colmap binary file 
 
-    report = alignment_report(result)
-    Path(report_path).write_text(report)
-    print(report)
+    report = alignment_report(result)# writes the report
+    Path(report_path).write_text(report)# puts the report in the folder
+    print(report)# also prints the report and return the result
     return result
 
 
-def _registered_images(model: pycolmap.Reconstruction) -> list:
-    if hasattr(model, "reg_image_ids"):
-        return [model.images[image_id] for image_id in model.reg_image_ids()]
-    return [image for image in model.images.values() if image.has_pose]
-
-
-def _cam_from_world(image) -> tuple[np.ndarray, np.ndarray]:
-    if not hasattr(image, "cam_from_world"):
-        return np.asarray(image.rotmat()), np.asarray(image.tvec)
-
-    cam_from_world = image.cam_from_world
-    if callable(cam_from_world):
-        cam_from_world = cam_from_world()
-    return np.asarray(cam_from_world.rotation.matrix()), np.asarray(cam_from_world.translation)
-
-
 if __name__ == "__main__":
-    align_map()
+    align_map()# this makes the file start
