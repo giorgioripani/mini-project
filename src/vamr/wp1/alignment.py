@@ -20,7 +20,7 @@ from scipy.spatial.transform import Rotation
 
 from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 WP1_DIR = REPO_ROOT / "outputs" / "wp1"
 
 
