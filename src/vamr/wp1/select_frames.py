@@ -1,14 +1,12 @@
 import shutil
 from pathlib import Path
-import numpy as np
 from vamr.eds_io import load_frame_times, frame_name
-import math
 import shutil
 
 
-def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, query_offset: int = 5, seq: str = "01_peanuts_light") -> list[int]:
+def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, query_offset: int = 5, seq: str = "01_peanuts_light") -> list[int]:
     """
-    und_dir: directory of the undistorted images
+    src_dir: directory of the undistorted images
     out_dir: output directory (outputs/wp1). Following README_roles.md (Person 1) it writes:
         images/map/*.png           map frames (one every `stride` frames)
         images/query_frames/*.png  held-out frames (offset `query_offset`), for the baseline
@@ -19,7 +17,7 @@ def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
     seq: EDS sequence the frames come from
     """
 
-    und_dir, out_dir = Path(und_dir), Path(out_dir)
+    src_dir, out_dir = Path(src_dir), Path(out_dir)
 
     if not (0 < query_offset < stride):
         raise ValueError(f"query_offset not in [0, stride]")
@@ -31,7 +29,7 @@ def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
 
     clean = remove_bad_timestamp(timestamps = times)
 
-    map_files   = files[::stride]
+    map_files   = [f for f in files[::stride] if f in clean]
     query_files = [f for f in files[query_offset::stride] if f in clean]
 
 
@@ -44,7 +42,7 @@ def select_frames(und_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
         sub_dir.mkdir(parents = True, exist_ok = True)
 
         for file in files_set:
-            shutil.copy2(und_dir / file, sub_dir / file)
+            shutil.copy2(src_dir / file, sub_dir / file)
             rows.append((f"{sub}/{file}", times[file]))     # name relative to images/
 
     # One csv for map and held-out frames, sorted by time
