@@ -60,7 +60,7 @@ def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0
     with open(dst_dir / "map_camera.yaml", "w") as f:
         yaml.safe_dump(map_cam, f, sort_keys=False, default_flow_style=None)
 
-    (dst_dir / "map_camera.txt").write_text(f"PINHOLE {W} {H} {fx:.6f} {fy:.6f} {cx:.6f} {cy:.6f}\n")
+    (dst_dir / "map_camera.txt").write_text(f"PINHOLE {W} {H} {fx:.6f} {fy:.6f} {cx + 0.5:.6f} {cy + 0.5:.6f}\n")   # COLMAP: pixel centre (0.5, 0.5)
 
     new_cam = CamData(K = K_new, D = np.zeros(4), size = cam.size)
 
