@@ -1,12 +1,17 @@
 # Dataset and results (shared via polybox, never in git)
 data/
 outputs/
+third_party/
 
 # Downloaded archives and big data files
 *.tgz
 *.zip
 *.h5
 *.bag
+
+# Network weights (E2VID, EI-Nexus checkpoints)
+*.pth
+*.pth.tar
 
 # hloc's code, cloned here by pip (editable install from environment.yml); not our code
 src/hloc/
