@@ -112,7 +112,7 @@ flowchart TB
 **Your role.** You make sure everyone reads the dataset correctly, and you put the map in metres in the ground-truth frame. Wrong time units, a swapped quaternion order or the wrong camera frame would make every result in the report wrong without any error message. You also run the baseline (real frames localized in the map), which tells us how good "good" is.
 
 **Inputs**
-- EDS files: `events.h5` (Blosc-compressed; needs `hdf5plugin`), `images_timestamps.txt` (µs), `stamped_groundtruth.txt` (`t px py pz qx qy qz qw`, seconds, camera-in-world), `calib.yaml` (Kalibr; `cam0` = frame camera, `cam1` = event camera).
+- EDS files: `events.h5` (LZF-compressed, plain `h5py` reads it; `t` in µs), `images_timestamps.txt` (µs), `stamped_groundtruth.txt` (`t px py pz qx qy qz qw`, seconds, pose of the **event camera** `cam1` in the world; `PoseInterpolator` gives `cam1` by default, for `cam0` pass `T_cam_cam1 = inv(T_cam1_cam0)`), `calib.yaml` (Kalibr; `cam0` = frame camera, `cam1` = event camera).
 - From Person 1: `sfm/`, `map_frames.csv`, `images/query_frames/`, the feature files.
 
 **Outputs**
@@ -120,10 +120,10 @@ flowchart TB
 | Output | Format |
 |---|---|
 | `src/vamr/eds_io.py` (**deliver first**, others need it) | `load_events(seq) -> {"x","y": float32, "t": float64 s, "p": ±1}`; `events_between(ev, t0, t1)`; `load_frame_times(seq) -> (F,) s`; `load_groundtruth(seq)`; `PoseInterpolator(...)(t) -> (R_world_cam (3,3), c (3,))`; `load_calib(path)` |
-| `src/vamr/alignment.py` | `align_model_to_gt(model, frame_time, gt) -> similarity transform`; uses camera centres **and** orientations |
+| `src/vamr/wp1/alignment.py` | `align_model_to_gt(model, frame_time, gt) -> similarity transform`; uses camera centres **and** orientations |
 | `outputs/wp1/sfm_aligned/` | COLMAP map in metres, GT frame |
 | `outputs/wp1/alignment.txt` | scale, position residual (median/max, cm), rotation residual (median, deg) |
-| `outputs/wp4/results_query_frames.txt` + summary | baseline: held-out real frames localized with hloc, in the results format |
+| `outputs/wp4/results_query_frames.txt` + summary | baseline: held-out real frames localized with hloc, in the results format (`src/vamr/wp1/baseline.py`; summary in `summary_query_frames.txt`) |
 | Note in README | which camera the GT poses belong to, time units of each file |
 
 **Done when:** loaders agree with the raw files (units checked), alignment residuals are a few cm and well under 1°, and the baseline results exist.

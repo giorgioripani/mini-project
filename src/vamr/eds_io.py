@@ -89,7 +89,7 @@ def load_frame_times(seq: str="01_peanuts_light", data_root: str | Path = DATA_R
 
 def load_groundtruth(seq: str="01_peanuts_light", data_root: str | Path = DATA_ROOT) -> dict[str, np.ndarray]:
     """
-    Ground-truth poses of the frame camera (cam0), from <data_root>/<seq>/stamped_groundtruth.txt.
+    Ground-truth poses of the event camera (cam1), from <data_root>/<seq>/stamped_groundtruth.txt.
     default seq ="01_peanuts_light"
 
     Returns a dictionary with three keys and each key has inside a list with the groundtruth at every timestamp:
@@ -106,21 +106,23 @@ class PoseInterpolator:
     this class can be used to get the position of a camera in the ground truth
     first of all you need to run the constructor which needs as input the ground truth that you can take with function "load_groundtruth"
     interpolates the position linearly and the orientation with slerp
+    the ground truth is the pose of the event camera (cam1): with no T_cam_cam1 you get cam1,
+    for the frame camera (cam0) pass T_cam_cam1 = np.linalg.inv(load_calib()["T_cam1_cam0"])
 
     once you have built one instance of the class you can use the method __call__, so do name_of_the_instance(timestamp in seconds) to get two ndarrays with R matrix and position 
     """
 
-    def __init__(self, gt: dict[str, np.ndarray], T_cam_cam0: np.ndarray | None = None) -> None:
+    def __init__(self, gt: dict[str, np.ndarray], T_cam_cam1: np.ndarray | None = None) -> None:
         # this is the builder and takes as input the gt as created by the load_groundtruth 
-        #and also the relative pose between the rgb camera and the event camera if we are using the event camera
-        if T_cam_cam0 is None:
-            T_cam_cam0 = np.eye(4)
+        #and also the relative pose between the event camera and the rgb camera if we are using the rgb camera
+        if T_cam_cam1 is None:
+            T_cam_cam1 = np.eye(4)
 
         self.t = gt["t"]# the timestamps fromt the ground truth
         self.c = gt["c"]# the position of the center of the camera in the trajectory 
         self.slerp = Slerp(gt["t"], Rotation.from_quat(gt["q"]))# we use the slerp to interpolate the orientation, if we want the orientation in between two timestamps
-        self.R_cam_cam0 = T_cam_cam0[:3, :3]# orientation event camera wrt the rgb one
-        self.t_cam_cam0 = T_cam_cam0[:3, 3]# position event camera wrt the rgb one
+        self.R_cam_cam1 = T_cam_cam1[:3, :3]# orientation rgb camera wrt the event one
+        self.t_cam_cam1 = T_cam_cam1[:3, 3]# position rgb camera wrt the event one
         self.t_start = self.t[0]# initial timestamp
         self.t_end = self.t[-1]# last timestamp
 
@@ -133,12 +135,12 @@ class PoseInterpolator:
         if np.any(t < self.t_start) or np.any(t > self.t_end):
             raise ValueError(f"time outside the ground truth [{self.t_start:.6f}, {self.t_end:.6f}] s")
 
-        R_world_cam0 = self.slerp(t).as_matrix()# we use the slerp to interpolate the orientation
-        c_cam0 = np.stack([np.interp(t, self.t, self.c[:, k]) for k in range(3)], axis=-1)# we build a np vector with the linear interpolation of the position in t
+        R_world_cam1 = self.slerp(t).as_matrix()# we use the slerp to interpolate the orientation
+        c_cam1 = np.stack([np.interp(t, self.t, self.c[:, k]) for k in range(3)], axis=-1)# we build a np vector with the linear interpolation of the position in t
 
-        # here we take into account the trasformations in case we are dealing with the event camera
-        R_world_cam = R_world_cam0 @ self.R_cam_cam0.T
-        c = c_cam0 - R_world_cam @ self.t_cam_cam0
+        # here we take into account the trasformations in case we are dealing with the rgb camera
+        R_world_cam = R_world_cam1 @ self.R_cam_cam1.T
+        c = c_cam1 - R_world_cam @ self.t_cam_cam1
         return R_world_cam, c # return the R matrix and position of the center
 
 

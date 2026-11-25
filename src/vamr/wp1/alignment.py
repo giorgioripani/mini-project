@@ -18,9 +18,9 @@ import pycolmap
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
-from vamr.eds_io import PoseInterpolator, load_groundtruth
+from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+REPO_ROOT = Path(__file__).resolve().parents[3]
 WP1_DIR = REPO_ROOT / "outputs" / "wp1"
 
 
@@ -161,7 +161,7 @@ def align_model_to_gt(
     model:      COLMAP reconstruction of the map (pycolmap.Reconstruction)
     frame_time: {image name: time in seconds} of the map images (load_map_frame_times)
     gt:         PoseInterpolator of the camera that took the map images, or the dictionary of
-                load_groundtruth (then the poses of cam0 are used)
+                load_groundtruth (the GT is cam1, converted to cam0 with T_cam1_cam0)
 
     Steps: Umeyama on the camera centres, then least squares on centres and orientations together,
     then the same again without the outliers (position error > outlier_factor * median and
@@ -175,7 +175,8 @@ def align_model_to_gt(
         "inlier":  (N,) True for the cameras used in the final fit
     """
     if not isinstance(gt, PoseInterpolator):
-        gt = PoseInterpolator(gt)
+        T_cam1_cam0 = load_calib()["T_cam1_cam0"]
+        gt = PoseInterpolator(gt, np.linalg.inv(T_cam1_cam0))# we move the GT so it is posed in the RGB camera
 
     times_by_file = {Path(name).name: t for name, t in frame_time.items()}# creates a new dictionary in which the key is the photo name, not the path
     names, c_model, R_model, times = [], [], [], []# we initialize these lists
