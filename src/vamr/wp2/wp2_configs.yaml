@@ -1,0 +1,127 @@
+# =====================================================================================================================
+# WP2 configuration: events -> E2VID query images
+#
+# Status tags in the comments:
+#   [active]   used by the pipeline as it is now
+#   [planned]  an option we discussed; the code must still implement it, keep the default until then
+#
+# Units: time in SECONDS, image sizes in PIXELS, everywhere (team convention, README_roles.md).
+# Paths are relative to the repo root (mini-project/).
+# =====================================================================================================================
+
+run:
+  name: N30000_default            # [active] run folder name: outputs/wp2/runs/<name>/ 
+                                  # CHANGE THIS EVERYTIME NEW RUN WITH DIFFERENT PARAMETER INITIALIZED. WRITES NEW FOLDER WITH RESULTS
+  sequence: 01_peanuts_light      # [active] EDS sequence under data/EDS/
+  device: auto                    # [active] auto = cuda if an NVIDIA GPU is available, else cpu .
+  # Part of the sequence to process. null = from the first / up to the last event.
+  # Tip: a short span (e.g. 2-3 s) for testing, null/null for the full run.
+  t_start: null                   # [active] seconds, absolute (same clock as events and frames)
+  t_end: null                     # [active] seconds, absolute
+
+paths:
+  calib: data/EDS/calib.yaml                                      # [active] Kalibr file, 00_calib (cam0 frames, cam1 events)
+  map_camera: outputs/wp1/map_camera.txt                          # [active] PINHOLE W H fx fy cx cy (COLMAP convention, +0.5)
+  map_frames_csv: outputs/wp1/map_frames.csv                      # [active] name,t of map + held-out frames (query selection, validation)
+  e2vid_weights: third_party/rpg_e2vid/pretrained/E2VID_lightweight.pth.tar   # [active]
+  output_root: outputs/wp2/runs                                   # [active] each run writes to <output_root>/<run.name>/
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Reading events from disk
+# ---------------------------------------------------------------------------------------------------------------------
+loading:
+  chunk_duration: 0.5             # [active] seconds of events loaded at once (~14 M events/s here -> ~14 M events/chunk).
+                                  # Only for memory: it does not change the result. Lower it if RAM is tight.
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Rectification: moving events into the map camera
+# ---------------------------------------------------------------------------------------------------------------------
+
+rectification:
+  where: events                   # [active]  events = rectify event coordinates BEFORE E2VID (rectify.py, README way)
+                                  # [planned] images = run E2VID on raw events, then remap the image (cv2.remap)
+  coordinates: round              # [active]  round = each rectified event moved to the nearest whole pixel
+                                  # [planned] bilinear = spread each event over its 4 neighbouring pixels
+                                  #           (needs our own voxel grid: E2VID's truncates to int)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Windowing: how the event stream is cut into E2VID inputs
+# (names follow E2VID's run_reconstruction.py / README; our loop implements them)
+# ---------------------------------------------------------------------------------------------------------------------
+windowing:
+  mode: fixed_events              # [active]  fixed_events   = every window has window_size events
+                                  # [planned] fixed_duration = every window lasts window_duration seconds
+  window_size: 30000              # [active] N events per window (mode fixed_events). Values to compare: 15000, 30000, 60000.
+                                  # null = automatic: N = width * height * num_events_per_pixel
+  num_events_per_pixel: 0.35      # [active] only used when window_size is null. 0.35 -> ~107 500 events at 640x480
+                                  # (E2VID's default; chosen as ~15 000 events on a 240x180 sensor)
+  window_duration: 0.010          # [planned] seconds per window (mode fixed_duration). E2VID's default is 0.0333 s.
+  stride: null                    # [planned] events (fixed_events) or seconds (fixed_duration) between window STARTS.
+                                  # null = stride equals the window length (consecutive windows, no overlap)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# E2VID network options: passed as-is to ImageReconstructor (attribute names exactly as in
+# third_party/rpg_e2vid/options/inference_options.py). Values below = E2VID's own defaults, except auto_hdr.
+# Fixed "plumbing" options (use_gpu, output_folder=None, display=False, color=False, ...) are set in load_e2vid.py.
+# The number of voxel bins is NOT here: it is fixed by the trained weights (checkpoint["model"]["num_bins"], 5).
+# ---------------------------------------------------------------------------------------------------------------------
+
+e2vid:
+  no_recurrent: false             # [active] true = no memory between windows (README: "flickering a lot"; ablation only)
+  no_normalize: false             # [active] true = skip normalizing the voxel grid (a bit faster, a bit worse)
+  auto_hdr: true                  # [active] stretch each image's contrast automatically (README example and team notebook use it)
+  auto_hdr_median_filter_size: 10 # [active] smoothing of the automatic contrast range over consecutive images
+  Imin: 0.0                       # [active] fixed contrast range, only used when auto_hdr is false
+  Imax: 1.0                       # [active]
+  unsharp_mask_amount: 0.3        # [active] sharpening strength (0 = off)
+  unsharp_mask_sigma: 1.0         # [active] sharpening blur size, pixels
+  bilateral_filter_sigma: 0.0     # [active] edge-preserving denoising (0 = off)
+  hot_pixels_file: null           # [active] path to a CSV of x,y pixels to ignore, or null
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Warm-up: E2VID starts with empty memory, so its first outputs are grey / washed out
+# ---------------------------------------------------------------------------------------------------------------------
+warmup:
+  num_windows: 20                 # [active] first N outputs of the run are never saved as queries
+  pre_roll: 0.0                   # [planned] seconds of events fed BEFORE run.t_start, so the memory has settled
+                                  # by the first time we care about (useful when starting mid-sequence)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Query selection: which reconstructions are saved as query images (disk: ~2.3 MB per query incl. features)
+# Choose a rule whose query TIMES do not depend on window_size, so runs with different N are comparable.
+# ---------------------------------------------------------------------------------------------------------------------
+queries:
+  mode: fixed_interval            # [active]  fixed_interval = save the first window ending after every `interval` seconds
+                                  # [planned] near_frames    = save the window ending closest to each reference frame time
+                                  # [planned] every_k        = save every k-th window (times then depend on N)
+  interval: 0.1                   # [active] seconds between queries (mode fixed_interval) -> ~250 queries for the full sequence
+  near_frames_prefix: query_frames/   # [planned] which frames of map_frames.csv to use (mode near_frames): query_frames/ or map/
+  near_frames_max_dt: 0.005       # [planned] seconds; skip a frame if no window ends this close to it
+  every_k: 50                     # [planned] mode every_k
+  max_queries: null               # [active] hard cap on saved queries (null = no cap), e.g. 20 for a quick test
+  name_format: "query_e2vid/{:06d}.png"   # [active] team naming (README_roles.md); relative to <run folder>/images/
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Image post-processing before saving (after E2VID's own options above)
+# ---------------------------------------------------------------------------------------------------------------------
+enhancement:
+  method: none                    # [active]  none
+                                  # [planned] clahe   = local contrast equalization (cv2.createCLAHE)
+                                  # [planned] hist_eq = global histogram equalization (cv2.equalizeHist)
+  clahe_clip_limit: 2.0           # [planned]
+  clahe_tile_grid: [8, 8]         # [planned]
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Features: MUST match the map (README_roles.md). Listed for the record; do not change.
+# ---------------------------------------------------------------------------------------------------------------------
+features:
+  local: superpoint_aachen        # -> feats-superpoint-n4096-r1024.h5
+  global: netvlad                 # -> global-feats-netvlad.h5
+  matcher: superpoint+lightglue   # used in validation
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Validation: E2VID queries matched against the real frame closest in time
+# ---------------------------------------------------------------------------------------------------------------------
+validation:
+  reference_prefix: map/          # map/ (features already in outputs/wp1) or query_frames/ (closer in time, needs features)
+  num_pairs: 10                   # how many query/frame pairs to match and plot
