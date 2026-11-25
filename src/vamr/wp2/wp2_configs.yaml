@@ -10,14 +10,16 @@
 # =====================================================================================================================
 
 run:
-  name: N30000_default            # [active] run folder name: outputs/wp2/runs/<name>/ 
+  name: test_1s                   # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
                                   # CHANGE THIS EVERYTIME NEW RUN WITH DIFFERENT PARAMETER INITIALIZED. WRITES NEW FOLDER WITH RESULTS
   sequence: 01_peanuts_light      # [active] EDS sequence under data/EDS/
   device: auto                    # [active] auto = cuda if an NVIDIA GPU is available, else cpu .
-  # Part of the sequence to process. null = from the first / up to the last event.
+  # Part of the sequence to process, in SECONDS AFTER THE FIRST GROUND-TRUTH TIME (not absolute timestamps).
+  # null = from the start / up to the end of the ground truth. Values outside the ground truth are clamped to it,
+  # so every query can be evaluated.
   # Tip: a short span (e.g. 2-3 s) for testing, null/null for the full run.
-  t_start: null                   # [active] seconds, absolute (same clock as events and frames)
-  t_end: null                     # [active] seconds, absolute
+  t_start: 2.0                    # [active] seconds after the start of the ground truth
+  t_end: 3.0                      # [active] seconds after the start of the ground truth (here: a 1 s test)
 
 paths:
   calib: data/EDS/calib.yaml                                      # [active] Kalibr file, 00_calib (cam0 frames, cam1 events)
@@ -30,7 +32,8 @@ paths:
 # Reading events from disk
 # ---------------------------------------------------------------------------------------------------------------------
 loading:
-  chunk_duration: 0.5             # [active] seconds of events loaded at once (~14 M events/s here -> ~14 M events/chunk).
+  chunk_duration: 0.3             # [active] seconds of events loaded at once (~14 M events/s here -> ~4 M events/chunk).
+                                  # 0.3 for tests (several chunks -> tests the held-out carry-over); 1.0 for full runs.
                                   # Only for memory: it does not change the result. Lower it if RAM is tight.
 
 # ---------------------------------------------------------------------------------------------------------------------

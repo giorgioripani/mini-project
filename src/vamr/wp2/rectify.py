@@ -8,9 +8,16 @@ map, every event pixel has to be moved to where it would appear in that same map
 
 """
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 from numpy.typing import NDArray
+
+from vamr.eds_io import load_calib
+from vamr.wp1.undistortion import read_map_intrinsics
+
+REPO_ROOT = Path(__file__).resolve().parents[3]  # mini-project/
 
 
 def build_rectification_mapping(
@@ -166,3 +173,32 @@ def rectify_events(
     }
 
     return rectified_events
+
+# these next two functions are used when managing and separating event windows
+def load_map_camera(map_camera_path: str | Path) -> tuple[NDArray, int, int]:
+    """
+    map_camera.txt ("PINHOLE W H fx fy cx cy", COLMAP convention with +0.5) -> (K_map in OpenCV convention, W, H).
+    The -0.5 conversion lives only here.
+    """
+    W, H, (fx, fy, cx, cy) = read_map_intrinsics(map_camera_path)
+    K_map = np.array(
+        [
+            [fx, 0, cx - 0.5],
+            [0, fy, cy - 0.5],
+            [0, 0, 1],
+        ]
+    )
+    return K_map, W, H
+
+
+def rectification_from_config(configs: dict) -> dict[str, NDArray]:
+    """
+    Everything needed to rectify events, from the paths in wp2_configs.yaml: {"map_x", "map_y", "valid"}.
+    Build once (notebook / run setup) and pass it on.
+    """
+    calib = load_calib(REPO_ROOT / configs["paths"]["calib"])
+    K_map, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
+    map_x, map_y, valid = build_rectification_mapping(
+        calib["cam1"].K, calib["cam1"].D, K_map, calib["T_cam1_cam0"], W, H
+    )
+    return {"map_x": map_x, "map_y": map_y, "valid": valid}
