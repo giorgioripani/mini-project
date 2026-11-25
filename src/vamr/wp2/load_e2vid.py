@@ -56,14 +56,22 @@ FIXED_E2VID_OPTIONS = dict(
 def read_config(path: str | Path = DEFAULT_CONFIG) -> dict:
     """
     Reads wp2_configs.yaml into a nested dictionary:
-    The only change made: run.device "auto" is replaced by the actual device ("cuda" if an NVIDIA GPU is available,
-    else "cpu"), so every later use reads a real device.
+    Two "automatic" values are resolved here, so every later use reads a real value:
+        - run.device "auto"           -> "cuda" if an NVIDIA GPU is available, else "cpu"
+        - windowing.window_size null  -> N = width * height * num_events_per_pixel, with the image size read from
+                                         map_camera.txt (E2VID's own rule; 640 x 480 x 0.35 = 107 520 events)
     """
     with open(path) as file:
         configs = yaml.safe_load(file)
 
     if configs["run"]["device"] == "auto":
         configs["run"]["device"] = "cuda" if torch.cuda.is_available() else "cpu"
+
+    if configs["windowing"]["window_size"] is None:
+        # map_camera.txt holds one line: "PINHOLE W H fx fy cx cy" -> the image size is the 2nd and 3rd word
+        _, width, height, *_ = (REPO_ROOT / configs["paths"]["map_camera"]).read_text().split()
+        events_per_pixel = configs["windowing"]["num_events_per_pixel"]
+        configs["windowing"]["window_size"] = int(round(int(width) * int(height) * events_per_pixel))
 
     return configs
 
