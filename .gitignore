@@ -28,3 +28,6 @@ __pycache__/
 venv/
 .vscode/
 .idea/
+
+# Build metadata created by pip install -e .
+*.egg-info/
