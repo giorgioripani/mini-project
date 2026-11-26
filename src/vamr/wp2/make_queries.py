@@ -104,8 +104,7 @@ def setup_run(configs: dict) -> dict:
     options = make_e2vid_options(configs)
     reconstructor = new_reconstructor(model, H, W, num_bins, options)  # fresh memory for this run
 
-    run_dir = REPO_ROOT / configs["paths"]["output_root"] / configs["run"]["name"]
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir = prepare_run_dir(configs)  # stops if the folder already has results, unless run.overwrite is true
     write_config_used(configs, run_dir, num_bins)  # config_used.yaml: written first, so even a crashed run has a record
 
     return {
@@ -199,6 +198,40 @@ def finish_run(configs: dict, setup: dict, rows: list, query_names: list[str], s
 
     print(f"run '{configs['run']['name']}': {stats['n_queries']} queries from {stats['n_windows']} windows "
           f"in {stats['runtime_s']} s -> {run_dir}")
+
+
+def default_run_name(configs: dict) -> str:
+    """
+    Run name built from the main settings and the current time, used when run.name is null,
+    e.g. "N30000_0.0-10.0s_20261126-1041". Two runs can then never share a folder.
+    """
+    run = configs["run"]
+    span = f"{run['t_start'] if run['t_start'] is not None else 'start'}-{run['t_end'] if run['t_end'] is not None else 'end'}s"
+    return f"N{configs['windowing']['window_size']}_{span}_{time.strftime('%Y%m%d-%H%M')}"
+
+
+def prepare_run_dir(configs: dict) -> Path:
+    """
+    Returns an EMPTY run folder <output_root>/<run.name>/ for this run.
+        - run.name null           -> a unique name is generated (default_run_name) and written back into configs
+        - folder already has files -> stop with an error, unless run.overwrite is true
+        - run.overwrite true       -> the old folder is deleted completely first (no stale images left behind)
+    """
+    if configs["run"]["name"] is None:
+        configs["run"]["name"] = default_run_name(configs)
+
+    run_dir = REPO_ROOT / configs["paths"]["output_root"] / configs["run"]["name"]
+
+    if run_dir.exists() and any(run_dir.iterdir()):
+        if not configs["run"].get("overwrite", False):
+            raise FileExistsError(
+                f"{run_dir} already contains results. Change run.name in wp2_configs.yaml, "
+                f"set it to null for an automatic name, or set run.overwrite: true to replace them."
+            )
+        shutil.rmtree(run_dir)
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    return run_dir
 
 
 def copy_query_images(query_names: list[str], run_dir: Path, dest_dir: Path) -> Path:
