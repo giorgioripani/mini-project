@@ -10,7 +10,7 @@ import pycolmap
 from scipy.spatial.transform import Rotation
 
 from vamr.evaluation import (
-    format_summary, load_hloc_num_inliers, load_query_times, plot_errors_over_time,
+    format_summary, load_frame_times_csv, load_hloc_num_inliers, load_query_times, plot_errors_over_time,
     pose_errors, read_results, rotation_error_deg, summarize,
 )
 from vamr.pose import camera_center, qvec_to_rotmat, rotmat_to_qvec, write_results
@@ -136,6 +136,39 @@ def test_failures_count_against_recall():
     assert s["recall"][(0.25, 10.0)] == 0.6
     assert abs(s["median_pos_err_m"] - 0.01) < 1e-9  # median over the 7 successes
     print(format_summary(s, title="example summary"))
+
+
+def test_queries_without_ground_truth_are_left_out():
+    rng = np.random.default_rng(6)
+    times, gt_w2c, inner = make_gt(rng, 5)
+    names = list(times)
+    t_outside = times[names[4]]
+
+    def gt_pose(t):  # like PoseInterpolator: raises outside the GT time range
+        if t == t_outside:
+            raise ValueError("time outside the ground truth")
+        return inner(t)
+
+    # 0-2 accurate, 3 inaccurate (50 cm), 4 has a pose but no GT at its time
+    spec = {0: (0.01, 0.5), 1: (0.01, 0.5), 2: (0.01, 0.5), 3: (0.5, 1.0), 4: (0.01, 0.5)}
+    results = {names[i]: perturb(*gt_w2c[times[names[i]]], dp, dr, rng) for i, (dp, dr) in spec.items()}
+    df = pose_errors(results, times, gt_pose)
+
+    assert list(df["has_gt"]) == [True, True, True, True, False]
+    assert not df.loc[4, "success"] and np.isnan(df.loc[4, "pos_err_m"])
+    s = summarize(df)
+    assert s["num_queries"] == 4 and s["num_no_gt"] == 1
+    assert s["recall"][(0.05, 2.0)] == 0.75  # 3 of 4: the query without GT is not in the denominator
+    assert "not evaluated" in format_summary(s)
+    plot_errors_over_time(df, TMP / "errors_no_gt.png")  # must not fail on NaN rows
+
+
+def test_load_frame_times_csv_keeps_held_out_frames():
+    path = TMP / "map_frames.csv"
+    path.write_text("name,t\nmap/frame_0000000000.png,10.0\n"
+                    "query_frames/frame_0000000005.png,10.5\nmap/frame_0000000010.png,11.0\n")
+    assert load_frame_times_csv(path) == {"frame_0000000005.png": 10.5}
+    assert len(load_frame_times_csv(path, prefix="map/")) == 2
 
 
 # --- other inputs -----------------------------------------------------------------------------
