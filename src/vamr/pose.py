@@ -230,6 +230,20 @@ def localize_from_hloc_files(
     return poses, logs
 
 
+def write_inlier_logs(logs: dict[str, dict], path: str | Path) -> None:
+    """Save the inlier counts of localize_from_hloc_files in the layout of hloc's _logs.pkl
+    ({"loc": {query: {"PnP_ret": {"num_inliers": n} or None}}}), so evaluation.load_hloc_num_inliers
+    reads ours and hloc's the same way. Convention: <results file>_logs.pkl."""
+    import pickle
+
+    loc = {q: {"PnP_ret": {"num_inliers": log["num_inliers"]} if log["num_inliers"] > 0 else None,
+               "covisibility_clustering": False,
+               "num_pairs_2d3d": log["num_pairs_2d3d"]}
+           for q, log in logs.items()}
+    with open(path, "wb") as f:
+        pickle.dump({"loc": loc}, f)
+
+
 def read_queries_with_intrinsics(path: str | Path) -> dict[str, pycolmap.Camera]:
     """queries_with_intrinsics.txt (`name MODEL w h params...` per line) -> {name: camera}.
     Accepts any COLMAP camera model (the demo uses SIMPLE_RADIAL; our project uses PINHOLE)."""

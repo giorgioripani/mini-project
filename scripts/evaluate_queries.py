@@ -18,14 +18,8 @@ Writes <out>_summary.txt, <out>_errors.png and <out>_per_query.csv.
 import argparse
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")  # no window needed
-import matplotlib.pyplot as plt  # noqa: E402
-
-from vamr.evaluation import (DEFAULT_MIN_INLIERS, format_summary, ground_truth,  # noqa: E402
-                             load_frame_times_csv, load_hloc_num_inliers, load_query_times,
-                             plot_errors_over_time, pose_errors, read_results, summarize)
+from vamr.evaluation import (DEFAULT_MIN_INLIERS, evaluate_results_file, load_frame_times_csv,
+                             load_query_times)
 
 
 def main():
@@ -36,8 +30,8 @@ def main():
     times.add_argument("--query-times", type=Path, help="Person 3's query_times.csv (uses t_end)")
     times.add_argument("--frames-csv", type=Path, help="Person 1's map_frames.csv (held-out frames)")
     parser.add_argument("--logs", type=Path, default=None,
-                        help="hloc logs with the PnP inliers (default: <results>_logs.pkl if it exists). "
-                             "Needed for hloc results: hloc writes a fallback pose for failed queries")
+                        help="PnP inliers in hloc's _logs.pkl format (default: <results>_logs.pkl if it "
+                             "exists). Needed for hloc results: hloc writes a fallback pose for failed queries")
     parser.add_argument("--min-inliers", type=int, default=DEFAULT_MIN_INLIERS,
                         help=f"fewer PnP inliers = failed (default {DEFAULT_MIN_INLIERS}; needs logs)")
     parser.add_argument("--seq", default="01_peanuts_light", help="EDS sequence in data/EDS/")
@@ -48,32 +42,13 @@ def main():
                         help="output prefix (default: the results path without extension)")
     args = parser.parse_args()
 
+    times_path = args.query_times or args.frames_csv
     query_times = (load_query_times(args.query_times) if args.query_times
                    else load_frame_times_csv(args.frames_csv))
-    logs = args.logs or Path(f"{args.results}_logs.pkl")
-    num_inliers = load_hloc_num_inliers(logs) if logs.exists() else None
-    if num_inliers is None:
-        print(f"no logs found ({logs}): every query in the results file counts as localized, "
-              "--min-inliers is not applied")
-
-    df = pose_errors(read_results(args.results), query_times, ground_truth(args.seq, args.camera),
-                     num_inliers=num_inliers, min_inliers=args.min_inliers if num_inliers else 0)
-    summary = summarize(df)
-
-    title = args.title or args.results.stem
-    details = [f"results:      {args.results}",
-               f"query times:  {args.query_times or args.frames_csv}",
-               f"ground truth: {args.seq}, {args.camera}",
-               f"inliers:      {logs if num_inliers is not None else 'no logs'}"
-               + (f", min_inliers = {args.min_inliers}" if num_inliers is not None else "")]
-    text = format_summary(summary, title=title) + "\n\n" + "\n".join(details) + "\n"
-
     out = args.out or args.results.with_suffix("")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    Path(f"{out}_summary.txt").write_text(text)
-    df.to_csv(f"{out}_per_query.csv", index=False)
-    plt.close(plot_errors_over_time(df, f"{out}_errors.png", title=title))
-
+    _, _, text = evaluate_results_file(args.results, query_times, out, seq=args.seq, camera=args.camera,
+                                       logs_path=args.logs, min_inliers=args.min_inliers,
+                                       title=args.title, times_source=str(times_path))
     print(text)
     print(f"written: {out}_summary.txt, {out}_errors.png, {out}_per_query.csv")
 
