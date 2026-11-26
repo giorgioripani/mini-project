@@ -1,0 +1,21 @@
+# Makes our own code (src/vamr) importable as `vamr` from anywhere, e.g.
+#   from vamr.eds_io import PoseInterpolator
+# It is installed in editable mode by environment.yml (`-e .`), so edits take effect without reinstalling.
+# Dependencies are managed in environment.yml, not here.
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vamr"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+# Map only src/vamr -> `vamr`. We must NOT put all of src/ on the Python path: src/ also holds the
+# hloc clone (src/hloc/, created by pip), which would then shadow the real `hloc` package.
+[tool.setuptools]
+package-dir = { "vamr" = "src/vamr" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["vamr*"]
