@@ -219,6 +219,52 @@ def format_summary(summary: dict, title: str | None = None) -> str:
     return "\n".join(lines)
 
 
+def evaluate_results_file(
+    results_path: str | Path,
+    query_times: dict[str, float],
+    out_prefix: str | Path,
+    seq: str = "01_peanuts_light",
+    camera: str = "cam0",
+    logs_path: str | Path | None = None,
+    min_inliers: int = DEFAULT_MIN_INLIERS,
+    title: str | None = None,
+    times_source: str = "",
+) -> tuple[pd.DataFrame, dict, str]:
+    """Score one results file against the EDS ground truth and write
+    <out_prefix>_summary.txt, <out_prefix>_errors.png and <out_prefix>_per_query.csv.
+
+    logs_path: PnP inliers in hloc's _logs.pkl format; default <results>_logs.pkl if it exists.
+    Without logs, every query in the results file counts as localized and min_inliers is ignored.
+    Returns (per-query table, summary dict, summary text).
+    """
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    results_path = Path(results_path)
+    logs = Path(logs_path) if logs_path else Path(f"{results_path}_logs.pkl")
+    num_inliers = load_hloc_num_inliers(logs) if logs.exists() else None
+
+    df = pose_errors(read_results(results_path), query_times, ground_truth(seq, camera),
+                     num_inliers=num_inliers, min_inliers=min_inliers if num_inliers else 0)
+    summary = summarize(df)
+
+    title = title or results_path.stem
+    details = [f"results:      {results_path}",
+               f"query times:  {times_source}",
+               f"ground truth: {seq}, {camera}",
+               f"inliers:      " + (f"{logs}, min_inliers = {min_inliers}" if num_inliers is not None
+                                    else "no logs: every pose in the file counts as localized")]
+    text = format_summary(summary, title=title) + "\n\n" + "\n".join(details) + "\n"
+
+    out_prefix = Path(out_prefix)
+    out_prefix.parent.mkdir(parents=True, exist_ok=True)
+    Path(f"{out_prefix}_summary.txt").write_text(text)
+    df.to_csv(f"{out_prefix}_per_query.csv", index=False)
+    plt.close(plot_errors_over_time(df, f"{out_prefix}_errors.png", title=title))
+    return df, summary, text
+
+
 def plot_errors_over_time(df: pd.DataFrame, out_path: str | Path | None = None,
                           title: str | None = None, thresholds=DEFAULT_THRESHOLDS):
     """Position and rotation error over time (log scale); failed queries marked at the bottom.
