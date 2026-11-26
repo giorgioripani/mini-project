@@ -8,16 +8,11 @@ DEFAULT_PADDING = 3 # Beware, it's applied to both start and end
 DEFAULT_THRESHOLD = 0.8
 
 
-def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, query_offset: int = 5, seq: str = "01_peanuts_light", blur_correction: bool = False, padding: int = DEFAULT_PADDING, threshold: float = DEFAULT_THRESHOLD) -> list[int]:
+def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, seq: str = "01_peanuts_light", blur_correction: bool = False, padding: int = DEFAULT_PADDING, threshold: float = DEFAULT_THRESHOLD) -> list[int]:
     """
-    src_dir: directory of the undistorted images
-    out_dir: output directory (outputs/wp1). Following README_roles.md (Person 1) it writes:
-        images/map/*.png           map frames (one every `stride` frames)
-        images/query_frames/*.png  held-out frames (offset `query_offset`), for the baseline
-        map_frames.csv             name,t [s] for every map and held-out frame,
-                                   names relative to images/ (e.g. map/frame_0000000040.png)
+    src_dir:            directory of the undistorted images
+    out_dir:            output directory
     stride:             one frame every x frames
-    query_offset:       frames for the baseline
     seq:                EDS sequence the frames come from
 
     blur_correction :   trade-off between positino and motion blur
@@ -26,9 +21,6 @@ def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
     """
 
     src_dir, out_dir = Path(src_dir), Path(out_dir)
-
-    if not (0 < query_offset < stride):
-        raise ValueError(f"query_offset not in (0, stride)")
 
     frame_times = load_frame_times(seq)                          # (F,) seconds
     times = {frame_name(i): float(t) for i, t in enumerate(frame_times)}
@@ -44,13 +36,20 @@ def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, qu
             frame_group = [f for f in files[start : start + stride] if f in clean]
             if frame_group:
                 map_files.append(pick_sharp_frame(src_dir, frame_group, padding = padding, threshold = threshold))
-
         map_set = set(map_files)
-        query_files = [f for f in files[query_offset::stride] if f in clean and f not in map_set]
-
     else:
         map_files   = [f for f in files[::stride] if f in clean]
-        query_files = [f for f in files[query_offset::stride] if f in clean]
+
+    """Held-out frames are one in the middle of every map frame"""
+    position = {f: i for i, f in enumerate(files)}
+    query_files = []
+    prev = None
+    for f in map_files:
+        if prev is not None:
+            mid = files[(position[prev] + position[f]) // 2]
+            if mid in clean and mid not in map_set:
+                query_files.append(mid)
+        prev = f
 
 
     images_dir = out_dir / "images"
