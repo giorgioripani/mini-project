@@ -10,16 +10,19 @@
 # =====================================================================================================================
 
 run:
-  name: test_1s                   # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
+  name: relocalization_0-10s      # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
                                   # CHANGE THIS EVERYTIME NEW RUN WITH DIFFERENT PARAMETER INITIALIZED. WRITES NEW FOLDER WITH RESULTS
+                                  # null = automatic unique name from the settings + time, e.g. N30000_0.0-10.0s_20261126-1041
+  overwrite: false                # [active] false = stop with an error if outputs/wp2/runs/<name>/ already has results
+                                  #          true  = delete that folder's old results first, then run
   sequence: 01_peanuts_light      # [active] EDS sequence under data/EDS/
   device: auto                    # [active] auto = cuda if an NVIDIA GPU is available, else cpu .
   # Part of the sequence to process, in SECONDS AFTER THE FIRST GROUND-TRUTH TIME (not absolute timestamps).
   # null = from the start / up to the end of the ground truth. Values outside the ground truth are clamped to it,
   # so every query can be evaluated.
   # Tip: a short span (e.g. 2-3 s) for testing, null/null for the full run.
-  t_start: 2.0                    # [active] seconds after the start of the ground truth
-  t_end: 3.0                      # [active] seconds after the start of the ground truth (here: a 1 s test)
+  t_start: 0.0                    # [active] seconds after the start of the ground truth
+  t_end: 10.0                     # [active] seconds after the start of the ground truth (here: a 10 s run)
 
 paths:
   calib: data/EDS/calib.yaml                                      # [active] Kalibr file, 00_calib (cam0 frames, cam1 events)
@@ -32,7 +35,7 @@ paths:
 # Reading events from disk
 # ---------------------------------------------------------------------------------------------------------------------
 loading:
-  chunk_duration: 0.3             # [active] seconds of events loaded at once (~14 M events/s here -> ~4 M events/chunk).
+  chunk_duration: 1.0             # [active] seconds of events loaded at once (~14 M events/s here -> ~4 M events/chunk).
                                   # 0.3 for tests (several chunks -> tests the held-out carry-over); 1.0 for full runs.
                                   # Only for memory: it does not change the result. Lower it if RAM is tight.
 
