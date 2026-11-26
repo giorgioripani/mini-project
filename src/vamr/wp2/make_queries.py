@@ -1,3 +1,5 @@
+import shutil
+import time
 import numpy as np
 from pathlib import Path
 import torch
@@ -5,7 +7,7 @@ import cv2
 
 from vamr.wp2.load_e2vid import events_to_voxel_grid_pytorch, load_e2vid_model, make_e2vid_options, new_reconstructor
 
-from vamr.wp2.write_outputs import write_queries_list, write_query_times, write_e2vid_settings
+from vamr.wp2.write_outputs import write_config_used, write_queries_list, write_query_times, write_e2vid_settings
 from vamr.wp2.rectify import load_map_camera, rectification_from_config
 
 from vamr.wp2.event_windows import iter_windows
@@ -21,6 +23,8 @@ def run(configs: dict):
     """
     function that runs the whole image conversion and decides if it should be a query image given the configs
     """
+
+    t0 = time.time()  # start the clock (runtime in the stats)
 
     setup = setup_run(configs)  # model, reconstructor, rectification, run_dir, W/H, device; write_config_used
 
@@ -43,6 +47,7 @@ def run(configs: dict):
     window_idx, query_idx = 0, 0
     next_query_time = t_start + query_interval
     rows = []
+    query_names = []
 
     # begin loop over the chunks which are divided into windows. First we extract data from setup
     rectification = setup["rectification"]
@@ -64,13 +69,24 @@ def run(configs: dict):
         if window_idx >= warm_up_windows and is_query(next_query_time, t_end_window) and (max_queries is None or query_idx < max_queries):
             name = save_query_image(reconstructed_image, run_dir, query_idx, name_format)
             rows.append(query_row(name, window))
+            query_names.append(name)
             query_idx += 1
             while next_query_time <= t_end_window:
                 next_query_time += query_interval
 
         window_idx += 1
 
-    return rows
+    runtime = time.time() - t0
+    stats = {
+        "n_windows": window_idx,
+        "n_queries": query_idx,
+        "runtime_s": round(runtime, 1),
+        "s_per_window": round(runtime / max(window_idx, 1), 3),
+    }
+
+    finish_run(configs, setup, rows, query_names, stats)  # query_times.csv, queries_with_intrinsics.txt, e2vid_settings.txt
+
+    return rows, query_names, stats
 
 
 def setup_run(configs: dict) -> dict:
@@ -90,7 +106,7 @@ def setup_run(configs: dict) -> dict:
 
     run_dir = REPO_ROOT / configs["paths"]["output_root"] / configs["run"]["name"]
     run_dir.mkdir(parents=True, exist_ok=True)
-    # TODO: write_config_used(configs, num_bins, run_dir) once write_outputs.py is written
+    write_config_used(configs, run_dir, num_bins)  # config_used.yaml: written first, so even a crashed run has a record
 
     return {
         "rectification": rectification,
@@ -167,5 +183,34 @@ def query_row(name, event_window):
     return name, t_start, t_end, n_events
 
 
-def finish_run():
-    pass
+def finish_run(configs: dict, setup: dict, rows: list, query_names: list[str], stats: dict) -> None:
+    """
+    Writes the text outputs of a run into its run folder, after the loop:
+        query_times.csv              one row per query: name, t_start, t_end, n_events
+        queries_with_intrinsics.txt  one line per query: name + the map camera from map_camera.txt
+        e2vid_settings.txt           all settings + the run statistics
+    (config_used.yaml is written at the start, in setup_run; the images are saved during the loop.)
+    """
+    run_dir = setup["run_dir"]
+
+    write_query_times(rows, run_dir)
+    write_queries_list(query_names, run_dir, REPO_ROOT / configs["paths"]["map_camera"])
+    write_e2vid_settings(configs, run_dir, setup["num_bins"], stats)
+
+    print(f"run '{configs['run']['name']}': {stats['n_queries']} queries from {stats['n_windows']} windows "
+          f"in {stats['runtime_s']} s -> {run_dir}")
+
+
+def copy_query_images(query_names: list[str], run_dir: Path, dest_dir: Path) -> Path:
+    """
+    Copies the query images of a run (run_dir/images/<name>) to dest_dir/images/<name>, keeping the names,
+    e.g. to the official outputs/wp2/ folder once a run has been chosen for delivery:
+        copy_query_images(query_names, run_dir, REPO_ROOT / "outputs" / "wp2")
+    Not called automatically, so test runs never overwrite the delivered images.
+    """
+    for name in query_names:                                   # "query_e2vid/000123.png"
+        destination = dest_dir / "images" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(run_dir / "images" / name, destination)  # copy2 also keeps the file's timestamps
+
+    return dest_dir / "images"
