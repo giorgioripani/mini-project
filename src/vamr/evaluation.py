@@ -31,6 +31,12 @@ from vamr.pose import camera_center, qvec_to_rotmat
 # (position [m], rotation [deg]) thresholds for recall, as in README_roles.md
 DEFAULT_THRESHOLDS = ((0.05, 2.0), (0.10, 5.0), (0.25, 10.0))
 
+# Suggested minimum number of PnP inliers for a pose to count as localized (used by
+# scripts/evaluate_queries.py). On the 01_peanuts_light baseline, poses with 5-7 inliers were off
+# by metres, while every pose with >= 100 inliers was within 2 cm. pose_errors() itself keeps
+# min_inliers=0 by default, so existing callers are unchanged.
+DEFAULT_MIN_INLIERS = 20
+
 GtPoseFn = Callable[[float], "tuple[np.ndarray, np.ndarray]"]  # t -> (R_world_cam (3,3), c (3,))
 
 
@@ -57,6 +63,14 @@ def load_query_times(path: str | Path) -> dict[str, float]:
     return {str(name).split("/")[-1]: float(t) for name, t in zip(df["name"], df["t_end"])}
 
 
+def load_frame_times_csv(path: str | Path, prefix: str = "query_frames/") -> dict[str, float]:
+    """Read Person 1's map_frames.csv (`name,t`) -> {basename: t [s]} for the names starting with
+    `prefix` (default: the held-out real frames used by the baseline)."""
+    df = pd.read_csv(path)
+    df = df[df["name"].astype(str).str.startswith(prefix)]
+    return {str(name).split("/")[-1]: float(t) for name, t in zip(df["name"], df["t"])}
+
+
 def load_hloc_num_inliers(logs_path: str | Path) -> dict[str, int]:
     """Number of PnP inliers per query from hloc's `<results>_logs.pkl`; 0 if PnP failed.
 
@@ -80,6 +94,24 @@ def load_hloc_num_inliers(logs_path: str | Path) -> dict[str, int]:
 # ---------------------------------------------------------------------------------------------
 # Errors
 # ---------------------------------------------------------------------------------------------
+
+def ground_truth(seq: str = "01_peanuts_light", camera: str = "cam0") -> GtPoseFn:
+    """Ground-truth callable t -> (R_world_cam, c) for one camera of an EDS sequence.
+
+    The EDS ground truth is the pose of the event camera (cam1). Use camera="cam0" (default) for
+    BOTH real frames and E2VID queries: the queries are rectified into cam0's orientation, and the
+    two cameras are rotated by ~1.6 deg (their centres are ~4 mm apart). With "cam1", every
+    rotation error of an E2VID query would include that 1.6 deg.
+    """
+    from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
+
+    gt = load_groundtruth(seq)
+    if camera == "cam1":
+        return PoseInterpolator(gt)
+    if camera == "cam0":
+        return PoseInterpolator(gt, np.linalg.inv(load_calib()["T_cam1_cam0"]))
+    raise ValueError(f"camera must be 'cam0' or 'cam1', got {camera!r}")
+
 
 def rotation_error_deg(R_est: np.ndarray, R_gt: np.ndarray) -> float:
     """Angle of the rotation between two rotation matrices, in degrees.
@@ -109,30 +141,38 @@ def pose_errors(
 
     Returns:
         DataFrame sorted by time, one row per query, columns:
-        name, t, has_pose, num_inliers, success, pos_err_m, rot_err_deg.
+        name, t, has_gt, has_pose, num_inliers, success, pos_err_m, rot_err_deg.
         Errors are computed whenever a pose exists (also for failures, for inspection);
         they are NaN if there is no pose. Use `success` to decide what counts.
+        has_gt is False if `gt_pose` raises ValueError for the query's time (PoseInterpolator does
+        this outside the ground-truth time range): such a query cannot be scored, so it is
+        never a success and summarize() leaves it out of every statistic.
     """
     rows = []
     for name, t in query_times.items():
+        try:
+            R_world_cam, c_gt = gt_pose(t)
+            has_gt = True
+        except ValueError:
+            has_gt = False
+
         has_pose = name in results
         inliers = num_inliers.get(name, 0) if num_inliers is not None else np.nan
         pos_err = rot_err = np.nan
-        if has_pose:
+        if has_pose and has_gt:
             R_est, t_est = results[name]
-            R_world_cam, c_gt = gt_pose(t)
             R_gt = np.asarray(R_world_cam).T  # camera-in-world -> world->camera
             pos_err = float(np.linalg.norm(camera_center(R_est, t_est) - np.asarray(c_gt)))
             rot_err = rotation_error_deg(R_est, R_gt)
 
-        success = has_pose
+        success = has_gt and has_pose
         if num_inliers is not None:
             success = success and inliers > 0 and inliers >= min_inliers
         rows.append({
-            "name": name, "t": t, "has_pose": has_pose, "num_inliers": inliers,
+            "name": name, "t": t, "has_gt": has_gt, "has_pose": has_pose, "num_inliers": inliers,
             "success": success, "pos_err_m": pos_err, "rot_err_deg": rot_err,
         })
-    columns = ["name", "t", "has_pose", "num_inliers", "success", "pos_err_m", "rot_err_deg"]
+    columns = ["name", "t", "has_gt", "has_pose", "num_inliers", "success", "pos_err_m", "rot_err_deg"]
     return pd.DataFrame(rows, columns=columns).sort_values("t", ignore_index=True)
 
 
@@ -141,11 +181,16 @@ def pose_errors(
 # ---------------------------------------------------------------------------------------------
 
 def summarize(df: pd.DataFrame, thresholds=DEFAULT_THRESHOLDS) -> dict:
-    """Medians (over successful queries) and recall (over ALL queries) at each threshold."""
+    """Medians (over successful queries) and recall (over ALL queries that have ground truth) at
+    each threshold. Queries without ground truth (has_gt False) are left out and only counted."""
+    num_no_gt = int((~df["has_gt"]).sum()) if "has_gt" in df else 0
+    if "has_gt" in df:
+        df = df[df["has_gt"]]
     ok = df[df["success"]]
     n = len(df)
     summary = {
         "num_queries": n,
+        "num_no_gt": num_no_gt,
         "num_success": len(ok),
         "success_rate": len(ok) / n if n else np.nan,
         "median_pos_err_m": float(ok["pos_err_m"].median()) if len(ok) else np.nan,
@@ -169,6 +214,8 @@ def format_summary(summary: dict, title: str | None = None) -> str:
     ]
     for (max_pos, max_rot), recall in summary["recall"].items():
         lines.append(f"recall @ {100 * max_pos:g} cm, {max_rot:g} deg: {100 * recall:.1f}%")
+    if summary.get("num_no_gt"):
+        lines.append(f"not evaluated (no ground truth at their time): {summary['num_no_gt']}")
     return "\n".join(lines)
 
 
@@ -179,6 +226,8 @@ def plot_errors_over_time(df: pd.DataFrame, out_path: str | Path | None = None,
     import matplotlib.pyplot as plt
 
     fig, (ax_pos, ax_rot) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
+    if "has_gt" in df:
+        df = df[df["has_gt"]]  # queries without ground truth cannot be placed on an error axis
     ok, failed = df[df["success"]], df[~df["success"]]
     t0 = df["t"].min() if len(df) else 0.0
 
