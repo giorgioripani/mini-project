@@ -196,6 +196,14 @@ def rectification_from_config(configs: dict) -> dict[str, NDArray]:
     Everything needed to rectify events, from the paths in wp2_configs.yaml: {"map_x", "map_y", "valid"}.
     Build once (notebook / run setup) and pass it on.
     """
+    #added by GR to not rectify
+    if configs["rectification"]["where"] == "none":
+        _, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
+        pixel_y, pixel_x = np.mgrid[0:H, 0:W]
+        return {"map_x": pixel_x.astype(np.float32), "map_y": pixel_y.astype(np.float32),
+                "valid": np.ones((H, W), dtype=bool)}
+
+    
     calib = load_calib(REPO_ROOT / configs["paths"]["calib"])
     K_map, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
     map_x, map_y, valid = build_rectification_mapping(

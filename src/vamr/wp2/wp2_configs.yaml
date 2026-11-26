@@ -10,7 +10,7 @@
 # =====================================================================================================================
 
 run:
-  name: relocalization_0-10s      # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
+  name: relocalization_0-10s_30000_norectification      # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
                                   # CHANGE THIS EVERYTIME NEW RUN WITH DIFFERENT PARAMETER INITIALIZED. WRITES NEW FOLDER WITH RESULTS
                                   # null = automatic unique name from the settings + time, e.g. N30000_0.0-10.0s_20261126-1041
   overwrite: false                # [active] false = stop with an error if outputs/wp2/runs/<name>/ already has results
@@ -44,7 +44,9 @@ loading:
 # ---------------------------------------------------------------------------------------------------------------------
 
 rectification:
-  where: events                   # [active]  events = rectify event coordinates BEFORE E2VID (rectify.py, README way)
+
+  where: none                     # [active]  events = rectify event coordinates BEFORE E2VID (rectify.py, README way)
+                                  # [none]    none= we don't rectify
                                   # [planned] images = run E2VID on raw events, then remap the image (cv2.remap)
   coordinates: round              # [active]  round = each rectified event moved to the nearest whole pixel
                                   # [planned] bilinear = spread each event over its 4 neighbouring pixels
