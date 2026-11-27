@@ -2,45 +2,83 @@ import shutil
 from pathlib import Path
 from vamr.eds_io import load_frame_times, frame_name
 import cv2
+from lightglue import SuperPoint, LightGlue
+from lightglue.utils import load_image, rbd
+import pycolmap
+from vamr.wp1.undistortion import read_map_intrinsics
+import torch
+import numpy as np
 
 """Constants for motion blur removal"""
-DEFAULT_PADDING = 3 # Beware, it's applied to both start and end
-DEFAULT_THRESHOLD = 0.8
+DEFAULT_BLUR_THRESHOLD = 0.8
+DEFAULT_BLUR_WINDOW = 10
+DEFAULT_BASELINE_THRESHOLD = 4.0        # Degrees of rotation
+DEFAULT_BASELINE_MATCH_THRESHOLD = 30
+DEFAULT_BASELINE_SEARCH_LIMIT = 6
 
-
-def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, seq: str = "01_peanuts_light", blur_correction: bool = False, padding: int = DEFAULT_PADDING, threshold: float = DEFAULT_THRESHOLD) -> list[int]:
+def select_frames(src_dir: str | Path, out_dir: str | Path, frae_time_path: str = "01_peanuts_light", blur_threshold: float = DEFAULT_BLUR_THRESHOLD, blur_window: int = DEFAULT_BLUR_WINDOW, baseline_threshold: float = DEFAULT_BASELINE_THRESHOLD, baseline_search_limit: int = DEFAULT_BASELINE_SEARCH_LIMIT) -> list[int]:
     """
-    src_dir:            directory of the undistorted images
-    out_dir:            output directory
-    stride:             one frame every x frames
-    seq:                EDS sequence the frames come from
+    src_dir:                directory of the undistorted images
+    out_dir:                output directory
+    frae_time_path:         EDS sequence the frames come from
 
-    blur_correction :   trade-off between positino and motion blur
-    padding:            margin in taking frames too close to each other
-    threshold:          rejection threshold for blurred frames
+    blur_threshold:         threshold with respect to least blurred frame in the window
+    blur_window:            window of frame to be compared for blur avoidance
+    baseline_threshold:     threshold (degrees) for point ray to the two cameras
+    baseline_search_limit:  after this limit we assume no more imgs will match the last one
     """
 
     src_dir, out_dir = Path(src_dir), Path(out_dir)
 
-    frame_times = load_frame_times(seq)                          # (F,) seconds
+    frame_times = load_frame_times(frae_time_path)                          # (F,) seconds
     times = {frame_name(i): float(t) for i, t in enumerate(frame_times)}
 
     files = sorted(times)               # ['frame_0000000000.png', 'frame_0000000001.png', ...]
 
-    clean = remove_bad_timestamp(timestamps = times)
+    clean = remove_bad_timestamp(timestamps = times) # Dictionary
+    clean_list = [f for f in files if f in clean]
 
-    if blur_correction:
-        """Pick frames according to stride and offset, but avoiding blurred ones for the MAP"""
-        map_files = []
-        for start in range(0, len(files), stride):
-            frame_group = [f for f in files[start : start + stride] if f in clean]
-            if frame_group:
-                map_files.append(pick_sharp_frame(src_dir, frame_group, padding = padding, threshold = threshold))
-        map_set = set(map_files)
-    else:
-        map_files   = [f for f in files[::stride] if f in clean]
+
+    map_files= []
+    map_files.append(pick_sharp_frame(src_dir, clean_list[:blur_window], threshold = blur_threshold))
+    
+
+    def baseline_function(last_frame: str| Path, new_frame: str | Path):
+        return relative_baseline_angle(src_dir / last_frame, src_dir / new_frame, match_threshold = DEFAULT_BASELINE_MATCH_THRESHOLD)
+
+    last_keyframe = map_files[-1]
+    last_index = clean_list.index(last_keyframe)
+    i = last_index + 1
+
+    while(i < len(clean_list) - 1):
+        next = clean_list[i]
+        baseline, _ = baseline_function(last_keyframe, next)
+        if ( baseline >= baseline_threshold ):
+            candidates = [next]
+            for cand in clean_list[i+1 : i + blur_window]:
+                b, _ = baseline_function(last_keyframe, cand)
+                if b >= baseline_threshold:
+                    candidates.append(cand)
+
+            last_keyframe = pick_sharp_frame(src_dir, candidates, threshold = blur_threshold)
+            map_files.append(last_keyframe)
+            last_index = clean_list.index(last_keyframe)
+            i = last_index + 1
+            continue
+
+        if i - last_index > baseline_search_limit:
+            start = last_index + baseline_search_limit // 2
+            last_keyframe = pick_sharp_frame(src_dir, clean_list[start: last_index + baseline_search_limit + 1], threshold = blur_threshold)
+            map_files.append(last_keyframe)
+            last_index = clean_list.index(last_keyframe)
+            i = last_index + 1
+            continue
+
+        i += 1   
+
 
     """Held-out frames are one in the middle of every map frame"""
+    map_set = set(map_files)
     position = {f: i for i, f in enumerate(files)}
     query_files = []
     prev = None
@@ -52,6 +90,8 @@ def select_frames(src_dir: str | Path, out_dir: str | Path, stride: int = 10, se
         prev = f
 
 
+
+    """Writing into files"""
     images_dir = out_dir / "images"
     rows = []
 
@@ -95,7 +135,7 @@ def remove_bad_timestamp(timestamps: dict[str, float]) -> dict[str, float]:
 
 
 
-def pick_sharp_frame(img_dir: str | Path, frames: list[str], padding: int, threshold: float) -> str:
+def pick_sharp_frame(img_dir: str | Path, frames: list[str], threshold: float) -> str:
     """
     Measures the gradient and picks the best trade-off between blur and position.
     img_dir:        path of the images
@@ -103,9 +143,6 @@ def pick_sharp_frame(img_dir: str | Path, frames: list[str], padding: int, thres
     padding:    margin from ends of the list -> cannot pick from there
     threshold:  frame accepted if >= than threshold * max_score
     """
-    frames = list(frames)
-    if len(frames) > 2 * padding:
-        frames = frames[padding : len(frames) - padding] # Remove padding
 
     dir = Path(img_dir)
     laplacian_scores = []
@@ -126,5 +163,62 @@ def pick_sharp_frame(img_dir: str | Path, frames: list[str], padding: int, thres
         frames.pop(central_index)
         laplacian_scores.pop(central_index)
 
+
+"""/////////////////////////////////////////////////////////////"""
+
+W, H, CAM_INTRINSICS = read_map_intrinsics()
+DEVICE = "cuda"
+
+EXTRACTOR = SuperPoint(max_num_keypoints = 2048).eval().to(DEVICE)
+MATCHER = LightGlue(features = "superpoint").eval().to(DEVICE)
+CAMERA = pycolmap.Camera(model = "PINHOLE", width = W, height = H, params = CAM_INTRINSICS)
+
+def relative_baseline_angle(path_a: str | Path, path_b: str | Path, match_threshold: int = 30) -> tuple[float, int]:
+    """
+    path_a     :    path of image A
+    path_b     :    path of image B
+    returns    :    tuple(angle, n_inliers)
+    """
+
+    path_a, path_b = Path(path_a), Path(path_b)
+
+    img_a, img_b = load_image(path_a).to(DEVICE), load_image(path_b).to(DEVICE)
+    feats_a, feats_b = EXTRACTOR.extract(img_a), EXTRACTOR.extract(img_b) # Dictionaries with "keypoints", "keypoint_scores", "descriptors", "image_size"
+
+    with torch.no_grad():                                               # We don't need gradients in our NN run -> save GPU memory
+        out_matches = MATCHER({"image0": feats_a, "image1": feats_b}) # Dictionary of matches -> links feats_a to feats_b => feats_a[matches[i, 0]] <-> feats_b[matches[i, 1]]
+
     
+    feats_a, feats_b, out_matches = rbd(feats_a), rbd(feats_b), rbd(out_matches)    # Remove additinal dimension from LightGlue
+
+    f_coord_a, f_coord_b, matches = feats_a["keypoints"], feats_b["keypoints"], out_matches["matches"]
+
+    f_coord_a = f_coord_a.cpu().numpy() + 0.5        # These data are still in the VRAM, bring them back to the RAM
+    f_coord_b = f_coord_b.cpu().numpy() + 0.5
+    matches = matches.cpu().numpy()
+
+    geom = pycolmap.estimate_calibrated_two_view_geometry(CAMERA, f_coord_a, CAMERA, f_coord_b, matches)
+    ok = pycolmap.estimate_two_view_geometry_pose(CAMERA, f_coord_a, CAMERA, f_coord_b, geom)
+    
+    n_inliers = len(geom.inlier_matches)
+    
+    if not ok or n_inliers < match_threshold:
+        return 0.0, n_inliers
+
+    baseline_deg = np.degrees(geom.tri_angle)         # Degrees of rotation
+    return baseline_deg, n_inliers
+
+    """ Cam A ●                ● Cam B
+               \              /
+                \            /
+                 \  angle   /
+                  \   ↓    /
+                   \  ∠   /
+                    \    /
+                     \  /
+                      ●
+                   3D point
+    """
+
+
     
