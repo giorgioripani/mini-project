@@ -11,14 +11,17 @@ CAMERA_MODE = pycolmap.CameraMode.SINGLE
 MIN_MATCH_SCORE = None
 
 MAPPER =  dict(
+    random_seed = 1,
     init_min_tri_angle = 16,
     init_min_num_inliers = 100,
     filter_max_reproj_error = 4.0,
     abs_pose_min_num_inliers = 60,
     abs_pose_min_inlier_ratio = 0.4,
+    max_reg_trials = 5,
 )
 
 MAPPER_OPTIONS = dict(
+    random_seed = 1,
     ba_refine_focal_length = False,
     ba_refine_principal_point = False,
     ba_refine_extra_params = False,

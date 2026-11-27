@@ -11,6 +11,9 @@ import numpy as np
 
 from vamr.eds_io import load_calib, CamData
 
+REPO_ROOT = Path(__file__).resolve().parents[3]                      # mini-project/
+MAP_CAMERA_PATH = REPO_ROOT / "outputs" / "wp1" / "map_camera.txt"
+
 
 def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0.0, overwrite: bool = False) -> list[CamData, np.ndarray, np.ndarray]:
     """
@@ -68,7 +71,7 @@ def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0
 
 
 
-def read_map_intrinsics(path: str | Path) -> tuple[int, int, list[float]]:
+def read_map_intrinsics(path: str | Path = MAP_CAMERA_PATH) -> tuple[int, int, list[float]]: 
     """
     Reads map_camera.txt, written by undistort_dataset.
 
