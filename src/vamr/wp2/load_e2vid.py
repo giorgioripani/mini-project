@@ -64,6 +64,14 @@ def read_config(path: str | Path = DEFAULT_CONFIG) -> dict:
     with open(path) as file:
         configs = yaml.safe_load(file)
 
+    return resolve_automatic_values(configs)
+
+
+def resolve_automatic_values(configs: dict) -> dict:
+    """
+    Replaces the two "automatic" settings by real values (see read_config). Also called by the sweep after it
+    sets a value, e.g. window_size null.
+    """
     if configs["run"]["device"] == "auto":
         configs["run"]["device"] = "cuda" if torch.cuda.is_available() else "cpu"
 
