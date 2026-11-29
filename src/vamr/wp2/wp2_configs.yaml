@@ -62,14 +62,14 @@ rectification:
 # (names follow E2VID's run_reconstruction.py / README; our loop implements them)
 # ---------------------------------------------------------------------------------------------------------------------
 windowing:
-  mode: fixed_events              # [active]  fixed_events   = every window has window_size events
-                                  # [planned] fixed_duration = every window lasts window_duration seconds
+  mode: fixed_events              # [active] fixed_events   = every window has window_size events
+                                  # [active] fixed_duration = every window lasts window_duration seconds (empty windows skipped)
   window_size: 30000              # [active] N events per window (mode fixed_events). Values to compare: 15000, 30000, 60000.
                                   # null = automatic: N = width * height * num_events_per_pixel
   num_events_per_pixel: 0.35      # [active] only used when window_size is null. 0.35 -> ~107 500 events at 640x480
                                   # (E2VID's default; chosen as ~15 000 events on a 240x180 sensor)
-  window_duration: 0.010          # [planned] seconds per window (mode fixed_duration). E2VID's default is 0.0333 s.
-  stride: null                    # [planned] events (fixed_events) or seconds (fixed_duration) between window STARTS.
+  window_duration: 0.010          # [active] seconds per window (mode fixed_duration). E2VID's default is 0.0333 s.
+  stride: null                    # [active] events (fixed_events) or seconds (fixed_duration) between window STARTS.
                                   # null = stride equals the window length (consecutive windows, no overlap)
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -96,21 +96,33 @@ e2vid:
 # ---------------------------------------------------------------------------------------------------------------------
 warmup:
   num_windows: 20                 # [active] first N outputs of the run are never saved as queries
-  pre_roll: 0.0                   # [planned] seconds of events fed BEFORE run.t_start, so the memory has settled
-                                  # by the first time we care about (useful when starting mid-sequence)
+  pre_roll: 0.0                   # [active] seconds of events fed BEFORE run.t_start, so the memory has settled
+                                  # by the first time we care about (useful when starting mid-sequence).
+                                  # In reconstruction.mode per_query: the history fed before EACH query (must be > 0)
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Reconstruction: how long E2VID's memory lives
+# ---------------------------------------------------------------------------------------------------------------------
+reconstruction:
+  mode: continuous                # [active] continuous = one recurrent run over the whole span (memory carries over;
+                                  #                       quality can drift / ghost over long runs)
+                                  # [active] per_query  = fresh memory for every query, fed only warmup.pre_roll seconds
+                                  #                       before it (same quality for every query; runtime depends on
+                                  #                       the number of queries, not on the span; num_windows unused)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Query selection: which reconstructions are saved as query images (disk: ~2.3 MB per query incl. features)
 # Choose a rule whose query TIMES do not depend on window_size, so runs with different N are comparable.
 # ---------------------------------------------------------------------------------------------------------------------
 queries:
-  mode: fixed_interval            # [active]  fixed_interval = save the first window ending after every `interval` seconds
-                                  # [planned] near_frames    = save the window ending closest to each reference frame time
-                                  # [planned] every_k        = save every k-th window (times then depend on N)
+  mode: fixed_interval            # [active] fixed_interval = save the first window ending after every `interval` seconds
+                                  # [active] near_frames    = save the first window ending after each reference frame time
+                                  #                           (same moments as the real-frame baseline)
+                                  # [active] every_k        = save every k-th window (continuous mode only; times depend on N)
   interval: 0.1                   # [active] seconds between queries (mode fixed_interval) -> ~250 queries for the full sequence
-  near_frames_prefix: query_frames/   # [planned] which frames of map_frames.csv to use (mode near_frames): query_frames/ or map/
-  near_frames_max_dt: 0.005       # [planned] seconds; skip a frame if no window ends this close to it
-  every_k: 50                     # [planned] mode every_k
+  near_frames_prefix: query_frames/   # [active] which frames of map_frames.csv to use (mode near_frames): query_frames/ or map/
+  near_frames_max_dt: 0.005       # [active] seconds; skip a frame if no window ends this close to it
+  every_k: 50                     # [active] mode every_k
   max_queries: null               # [active] hard cap on saved queries (null = no cap), e.g. 20 for a quick test
   name_format: "query_e2vid/{:06d}.png"   # [active] team naming (README_roles.md); relative to <run folder>/images/
 
@@ -118,11 +130,11 @@ queries:
 # Image post-processing before saving (after E2VID's own options above)
 # ---------------------------------------------------------------------------------------------------------------------
 enhancement:
-  method: none                    # [active]  none
-                                  # [planned] clahe   = local contrast equalization (cv2.createCLAHE)
-                                  # [planned] hist_eq = global histogram equalization (cv2.equalizeHist)
-  clahe_clip_limit: 2.0           # [planned]
-  clahe_tile_grid: [8, 8]         # [planned]
+  method: none                    # [active] none
+                                  # [active] clahe   = local contrast equalization (cv2.createCLAHE)
+                                  # [active] hist_eq = global histogram equalization (cv2.equalizeHist)
+  clahe_clip_limit: 2.0           # [active] mode clahe: contrast limit
+  clahe_tile_grid: [8, 8]         # [active] mode clahe: tiles (columns, rows)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Features: MUST match the map (README_roles.md). Listed for the record; do not change.

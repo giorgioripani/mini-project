@@ -45,7 +45,7 @@ flowchart TB
 |---|---|
 | Image names | Paths relative to an `images/` folder: `map/frame_0000000040.png`, `query_frames/frame_0000000045.png`, `query_e2vid/000123.png` |
 | Time | Seconds, everywhere in our files |
-| Camera | All images (map and queries) use **one** undistorted PINHOLE camera, 640×480, written in `map_camera.txt` as `PINHOLE 640 480 fx fy cx cy`. **Exception (agreed 26 Nov):** unrectified E2VID queries (WP2 default) are raw event-camera images: their `queries_with_intrinsics.txt` holds cam1's `OPENCV 640 480 fx fy cx cy k1 k2 p1 p2`, and they are evaluated against the cam1 ground truth (see `src/vamr/wp2/README.md`) |
+| Camera | All images (map and queries) use **one** undistorted PINHOLE camera, 640×480, written in `map_camera.txt` as `PINHOLE 640 480 fx fy cx cy`. **Exception (agreed 26 Nov):** unrectified E2VID queries (WP2 default) are raw event-camera images: their `queries_with_intrinsics.txt` holds cam1's `OPENCV 640 480 fx fy cx cy k1 k2 p1 p2`, and they are evaluated against the cam1 ground truth (see `src/vamr/wp2/README_wp2.md`) |
 | Pose | World→camera: $x_{cam} = R\,X_{world} + t$. Camera centre $c = -R^\top t$ |
 | Quaternions | Text files use `qw qx qy qz`. pycolmap and the EDS GT file use `x y z w`: convert carefully |
 | World frame | Ground-truth frame, metres (after alignment) |
