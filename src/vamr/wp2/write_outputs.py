@@ -14,13 +14,14 @@ def write_config_used(configs, run_dir, num_bins):
 
     return used
 
-def write_queries_list(query_names, run_dir, map_camera_path):
+def write_queries_list(query_names, run_dir, map_camera_path, camera_line=None):
     """
     given the query frame names saved and the times, map_camera parameters
     outputs the queries_with_intrinsics.txt file
     """
     # queries_with_intrinsics.txt: name + the camera line copied from map_camera.txt
-    camera_line = Path(map_camera_path).read_text().strip()  # "PINHOLE 640 480 714.96 739.21 289.32 227.99"
+    if camera_line is None:  # default: the map camera (rectified queries); unrectified runs pass the cam1 line
+        camera_line = Path(map_camera_path).read_text().strip()  # "PINHOLE 640 480 714.96 739.21 289.32 227.99"
     path = run_dir / "queries_with_intrinsics.txt"
     with open(path, "w") as f:
         for name in query_names:

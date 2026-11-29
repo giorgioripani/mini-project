@@ -17,6 +17,20 @@ You need, inside `mini-project/`:
 On a Mac, if feature extraction crashes with a segmentation fault, set `OMP_NUM_THREADS=1` and
 `KMP_DUPLICATE_LIB_OK=TRUE` before anything imports torch (e.g. first line of the notebook).
 
+## Camera and ground truth of the queries (unrectified by default)
+
+WP2 runs **unrectified** by default (`rectification.where: none` in `wp2_configs.yaml`), because it localizes clearly
+better than rectifying the events (which left a hole pattern that E2VID's memory amplified).
+
+| `rectification.where` | Query images are | `queries_with_intrinsics.txt` | Ground truth for evaluation |
+|---|---|---|---|
+| `none` (default) | raw event-camera (cam1) images | `OPENCV 640 480 fx fy cx cy k1 k2 p1 p2` of cam1 (cx, cy + 0.5) | cam1 (the EDS GT as is) |
+| `events` | images in the map camera (cam0 orientation, cam1 centre) | `PINHOLE` line of `map_camera.txt` | virtual camera: cam0 orientation at cam1's centre |
+
+`queries_with_intrinsics.txt` is written with the right camera automatically. SuperPoint, NetVLAD and LightGlue do not
+use a camera model; only the pose step (hloc `localize_sfm`, `vamr.pose`) does, and both accept the OPENCV model.
+`scripts/localize_e2vid.py` picks the GT camera from the run's `config_used.yaml` (override with `--camera`).
+
 ## How a run works
 
 All settings live in **`wp2_configs.yaml`**: one file = one run. A run writes everything into its own folder:

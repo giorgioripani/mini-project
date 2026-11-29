@@ -64,14 +64,21 @@ def main():
     parser.add_argument("--seq", default="01_peanuts_light")
     parser.add_argument("--eval-dir", type=Path, default=REPO / "outputs" / "wp4")
     parser.add_argument("--queries", type=Path, default=None,
-                        help="query cameras (default <run>/queries_with_intrinsics.txt, the map camera). "
-                             "For UNRECTIFIED queries pass the event camera (cam1) with its distortion")
-    parser.add_argument("--camera", default="cam0", choices=["cam0", "cam1"],
-                        help="GT camera for the evaluation: cam0 for queries rectified into the map camera "
-                             "(default), cam1 for unrectified queries (event-camera geometry)")
+                        help="query cameras (default <run>/queries_with_intrinsics.txt, which WP2 writes with the "
+                             "right camera: map PINHOLE if rectified, cam1 OPENCV if unrectified)")
+    parser.add_argument("--camera", default=None, choices=["cam0", "cam1"],
+                        help="GT camera for the evaluation. Default: from <run>/config_used.yaml "
+                             "(rectification.where none -> cam1, otherwise cam0)")
     parser.add_argument("--out-dir", type=Path, default=None,
                         help="where pairs, matches and results go (default: the run folder)")
     args = parser.parse_args()
+
+    if args.camera is None:  # GT camera follows how the run's queries were made (WP2 writes config_used.yaml)
+        import yaml
+        run_config = args.run / "config_used.yaml"
+        where = yaml.safe_load(run_config.read_text()).get("rectification", {}).get("where", "events") if run_config.exists() else "events"
+        args.camera = "cam1" if where == "none" else "cam0"
+        print(f"GT camera: {args.camera} (rectification.where = {where!r} in {run_config.name})")
 
     run, wp1 = args.run, args.wp1
     out = args.out_dir or run

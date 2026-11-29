@@ -45,10 +45,15 @@ loading:
 
 rectification:
 
-  where: none                     # [active]  events = rectify event coordinates BEFORE E2VID (rectify.py, README way)
-                                  # [none]    none= we don't rectify
-                                  # [planned] images = run E2VID on raw events, then remap the image (cv2.remap)
-  coordinates: round              # [active]  round = each rectified event moved to the nearest whole pixel
+  where: none                     # [active, default] none   = no rectification: E2VID on raw events, query images are
+                                  #                            event-camera (cam1) images; queries_with_intrinsics.txt holds
+                                  #                            cam1's OPENCV camera; evaluate against the cam1 ground truth.
+                                  #                            Best results so far (no hole pattern from rounding).
+                                  # [alternative]     events = rectify event coordinates into the map camera BEFORE E2VID
+                                  #                            (rectify.py; original README way); map PINHOLE camera, GT of the
+                                  #                            virtual camera (cam0 orientation at cam1's centre)
+                                  # [planned]         images = run E2VID on raw events, then remap the image (cv2.remap)
+  coordinates: round              # [events only] round = each rectified event moved to the nearest whole pixel
                                   # [planned] bilinear = spread each event over its 4 neighbouring pixels
                                   #           (needs our own voxel grid: E2VID's truncates to int)
 
