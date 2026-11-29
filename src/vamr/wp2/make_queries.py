@@ -12,7 +12,7 @@ from vamr.wp2.rectify import load_map_camera, rectification_from_config
 
 from vamr.wp2.event_windows import iter_windows
 
-from vamr.eds_io import load_groundtruth
+from vamr.eds_io import load_calib, load_groundtruth
 
 # All necessary paths
 
@@ -186,14 +186,19 @@ def finish_run(configs: dict, setup: dict, rows: list, query_names: list[str], s
     """
     Writes the text outputs of a run into its run folder, after the loop:
         query_times.csv              one row per query: name, t_start, t_end, n_events
-        queries_with_intrinsics.txt  one line per query: name + the map camera from map_camera.txt
+        queries_with_intrinsics.txt  one line per query: name + the camera of the images (map PINHOLE, or cam1 OPENCV if unrectified)
         e2vid_settings.txt           all settings + the run statistics
     (config_used.yaml is written at the start, in setup_run; the images are saved during the loop.)
     """
     run_dir = setup["run_dir"]
 
     write_query_times(rows, run_dir)
-    write_queries_list(query_names, run_dir, REPO_ROOT / configs["paths"]["map_camera"])
+    camera_line = None  # None = map camera (PINHOLE), correct for rectified queries
+    if configs["rectification"]["where"] == "none":  # unrectified: the images are raw event-camera (cam1) images
+        cam1 = load_calib(REPO_ROOT / configs["paths"]["calib"])["cam1"]
+        fx, fy, cx, cy = cam1.K[0, 0], cam1.K[1, 1], cam1.K[0, 2] + 0.5, cam1.K[1, 2] + 0.5   # +0.5: COLMAP pixel convention
+        camera_line = f"OPENCV {cam1.size[0]} {cam1.size[1]} {fx} {fy} {cx} {cy} " + " ".join(str(d) for d in cam1.D)
+    write_queries_list(query_names, run_dir, REPO_ROOT / configs["paths"]["map_camera"], camera_line)
     write_e2vid_settings(configs, run_dir, setup["num_bins"], stats)
 
     print(f"run '{configs['run']['name']}': {stats['n_queries']} queries from {stats['n_windows']} windows "
