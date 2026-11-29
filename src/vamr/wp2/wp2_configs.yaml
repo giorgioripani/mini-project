@@ -30,6 +30,7 @@ paths:
   map_frames_csv: outputs/wp1/map_frames.csv                      # [active] name,t of map + held-out frames (query selection, validation)
   e2vid_weights: third_party/rpg_e2vid/pretrained/E2VID_lightweight.pth.tar   # [active]
   output_root: outputs/wp2/runs                                   # [active] each run writes to <output_root>/<run.name>/
+  sweep_root: outputs/wp2/sweeps                                  # [active] each sweep writes to <sweep_root>/<sweep.name>/<parameter>=<value>/
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Reading events from disk
@@ -150,3 +151,13 @@ features:
 validation:
   reference_prefix: map/          # map/ (features already in outputs/wp1) or query_frames/ (closer in time, needs features)
   num_pairs: 10                   # how many query/frame pairs to match and plot
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Sweep: run the pipeline once per value of ONE parameter, with localization + evaluation, to compare performance
+# (sweep.py: run_experiment). All other settings come from the sections above.
+# ---------------------------------------------------------------------------------------------------------------------
+sweep:
+  parameter: null                 # [active] null = no sweep: one normal run with the settings above (queries + features)
+                                  #          "section.key" = the setting to vary, e.g. windowing.window_size
+  values: []                      # [active] values to try for that parameter, e.g. [15000, 30000, 60000, null]
+  name: null                      # [active] sweep folder name under paths.sweep_root; null = the parameter's key

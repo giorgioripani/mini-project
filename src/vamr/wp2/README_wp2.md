@@ -170,3 +170,64 @@ notebook's validation cells only.
   folder (so old and new images can never mix). Set it back to `false` afterwards.
 - `config_used.yaml` in every run folder records which settings produced it.
 
+
+## Running an experiment on one parameter (sweep)
+
+A sweep runs the full pipeline once per value of **one** parameter (queries → features → localization → evaluation)
+and collects the localization performance of every value in one table, e.g. to see how the window size affects the
+pose errors. All other settings stay as they are in `wp2_configs.yaml`.
+
+### 1. Set up the sweep in `wp2_configs.yaml`
+
+Choose the base settings as for a normal run (span, query interval, modes), then fill in the `sweep:` section at the
+bottom:
+
+```yaml
+sweep:
+  parameter: windowing.window_size     # the setting to vary, as section.key
+  values: [15000, 30000, 60000, null]  # one run per value (null = that setting's automatic value)
+  name: window_size                    # folder name; null = the parameter's key
+```
+
+- `parameter` must be an existing setting, written as `section.key` (e.g. `windowing.window_duration`,
+  `reconstruction.mode`, `warmup.pre_roll`, `enhancement.method`, `e2vid.auto_hdr`). A typo stops the sweep with an error.
+- `values` can be numbers, text (e.g. `[none, clahe, hist_eq]`), `true` / `false` or `null`.
+- Use a new `name` for every sweep you want to keep separately (e.g. `window_size_per_query`).
+- `run.name` is not used in a sweep: each value gets the folder `<parameter key>=<value>`.
+- Set `sweep.parameter: null` again for normal single runs.
+
+### 2. Run it
+
+Open `run_experiment.ipynb` and run its three cells (setup, check of what is about to run, run). The second cell
+prints the sweep and its output folder: check it before starting.
+
+Requirements, in addition to "Before the first run": `pip install -e .` once in `mini-project/` (the localization
+script imports `vamr`), and the WP1 map in `outputs/wp1/`: `sfm_aligned/`, `feats-superpoint-n4096-r1024.h5` and
+`global-feats-netvlad.h5`.
+
+### 3. Results
+
+```
+outputs/wp2/sweeps/<sweep name>/
+├── <key>=<value 1>/      full run folder: images, query_times.csv, queries_with_intrinsics.txt, features,
+│                         pairs, matches, results.txt (hloc poses), *_hloc_per_query.csv (errors per query), ...
+├── <key>=<value 2>/
+└── sweep_results.csv     one row per value
+```
+
+`sweep_results.csv` columns: `parameter`, `value`, `run`, `status` (`ok` or `failed: <reason>`), `num_queries`,
+`success_rate`, `median_pos_err_cm`, `median_rot_err_deg`, `recall_5cm_2deg`, `recall_10cm_5deg`,
+`recall_25cm_10deg`, and the run statistics (`n_windows`, `n_queries`, `runtime_s`, `s_per_window`).
+The table is rewritten after every value, so it always holds the values finished so far.
+
+### Interruptions and failures
+
+- **A value that fails** (e.g. an invalid setting) is recorded as `failed: <reason>` and the sweep continues.
+- **Restarting a sweep** (same `name`) skips every step whose output already exists, so it continues where it stopped;
+  a value that crashed half-way is redone from scratch.
+- To redo a value completely, delete its folder in the sweep folder and run the sweep again.
+
+### Runtime
+
+Each value is a full run plus localization: about (runtime of one run) × (number of values). Test the sweep first with
+a short span (e.g. `run.t_start: 2.0`, `run.t_end: 2.5`) and two values, then start the real one.
