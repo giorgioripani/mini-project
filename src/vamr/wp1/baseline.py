@@ -11,13 +11,16 @@ import csv
 from pathlib import Path
 
 import numpy as np
+import shutil
 from hloc import extract_features, localize_sfm, match_features, pairs_from_retrieval
+from vamr.wp1.undistortion import undistort_dataset
 
-from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
+from vamr.eds_io import PoseInterpolator, frame_name, load_calib, load_frame_times, load_groundtruth
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WP1_DIR = REPO_ROOT / "outputs" / "wp1"
 WP4_DIR = REPO_ROOT / "outputs" / "wp4"
+DATA_ROOT = REPO_ROOT / "data" / "EDS"
 
 LOCAL_CONF = extract_features.confs["superpoint_aachen"]
 GLOBAL_CONF = extract_features.confs["netvlad"]
@@ -125,6 +128,7 @@ def evaluate(
     plot_path: str | Path | None = None,
     frames_csv: str | Path = WP1_DIR / "map_frames.csv",
     seq: str = "01_peanuts_light",
+    query_times: dict[str, float] | None = None,
 ):
     """
     Errors of every query against the ground truth of the frame camera (cam0), with Person 4's
@@ -140,9 +144,11 @@ def evaluate(
     )
 
     gt_cam0 = PoseInterpolator(load_groundtruth(seq), np.linalg.inv(load_calib()["T_cam1_cam0"]))
+    if query_times is None:
+        query_times = load_query_frame_times(frames_csv)
     df = pose_errors(
         read_results(results),
-        load_query_frame_times(frames_csv),
+        query_times,
         gt_cam0,
         num_inliers=load_hloc_num_inliers(f"{results}_logs.pkl"),
     )
@@ -156,6 +162,73 @@ def evaluate(
         plt.close(plot_errors_over_time(df, plot_path, title="Baseline: held-out real frames"))
     return df
 
+
+def select_sequence_frames(seq: str, out_dir: str | Path, stride: int = 10, offset: int = 5,
+                           t_start: float = 0.0, t_end: float | None = None, min_dt: float = 0.005) -> dict[str, float]:
+    """
+    Undistorts all frames of an EDS sequence into out_dir/undistorted and copies one every `stride` frames,
+    inside [t_start, t_end] seconds after the first GT time, into out_dir/images/query_frames.
+    Returns {basename: time in seconds} of the copied frames.
+    """
+    out_dir = Path(out_dir)
+    undistort_dataset(src_dir=DATA_ROOT / seq / "images", dst_dir=out_dir)
+    if (out_dir / "map_camera.txt").read_text() != (WP1_DIR / "map_camera.txt").read_text():
+        raise ValueError("the undistorted camera differs from the map camera in outputs/wp1/map_camera.txt")
+
+    times = load_frame_times(seq)
+    gt_times = load_groundtruth(seq)["t"]
+    first = gt_times[0] + t_start
+    last = gt_times[-1] if t_end is None else min(gt_times[-1], gt_times[0] + t_end)
+    gaps = np.diff(times)
+
+    query_dir = out_dir / "images" / "query_frames"
+    shutil.rmtree(query_dir, ignore_errors=True)
+    query_dir.mkdir(parents=True)
+
+    selected = {}
+    for i in range(offset, len(times), stride):
+        before = gaps[i - 1] if i > 0 else np.inf
+        after = gaps[i] if i < len(gaps) else np.inf
+        if first <= times[i] <= last and before >= min_dt and after >= min_dt:
+            name = frame_name(i)
+            shutil.copy2(out_dir / "undistorted" / name, query_dir / name)
+            selected[name] = float(times[i])
+    return selected
+
+
+def run_baseline_sequence(
+    seq: str,
+    out_dir: str | Path,
+    map_dir: str | Path = WP1_DIR,
+    sfm_dir: str | Path = WP1_DIR / "sfm_aligned",
+    stride: int = 10,
+    offset: int = 5,
+    t_start: float = 0.0,
+    t_end: float | None = None,
+    num_matched: int = 10,
+):
+    """
+    Baseline on the real frames of any EDS sequence of the same scene (e.g. 00_peanuts_dark), localized in the
+    WP1 map and evaluated against that sequence's ground truth (cam0).
+    """
+    map_dir, out_dir = Path(map_dir), Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    times = select_sequence_frames(seq, out_dir, stride, offset, t_start, t_end)
+    images_dir = out_dir / "images"
+    names = query_frame_names(images_dir)
+
+    query_local, query_global = extract_query_features(names, images_dir, out_dir)
+    queries = write_queries_list(names, map_dir / "map_camera.txt", out_dir / "queries_with_intrinsics.txt")
+    pairs = retrieve_pairs(
+        query_global, map_dir / f"{GLOBAL_CONF['output']}.h5", out_dir / f"pairs-query_frames-netvlad{num_matched}.txt", num_matched
+    )
+    matches = match_queries(
+        pairs, query_local, map_dir / f"{LOCAL_CONF['output']}.h5", out_dir / "matches-query_frames-lightglue.h5"
+    )
+    results = localize(sfm_dir, queries, pairs, query_local, matches, out_dir / "results_query_frames.txt")
+    return evaluate(results, out_dir / "summary_query_frames.txt", out_dir / "errors_query_frames.png",
+                    seq=seq, query_times=times)
 
 def run_baseline(
     images_dir: str | Path = WP1_DIR / "images",
