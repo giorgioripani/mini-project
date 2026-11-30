@@ -51,7 +51,7 @@ def run_sweep(configs: dict) -> pd.DataFrame:
     """
     parameter = configs["sweep"]["parameter"]                 # e.g. "windowing.window_size"
     values = configs["sweep"]["values"]                       # e.g. [15000, 30000, 60000, None]
-    sweep_name = configs["sweep"]["name"] or parameter.split(".")[-1]
+    sweep_name = sweep_dir(configs).name
     sweep_folder = f"{configs['paths']['sweep_root']}/{sweep_name}"   # relative to mini-project/
 
     rows = []
@@ -79,6 +79,12 @@ def run_sweep(configs: dict) -> pd.DataFrame:
         results.to_csv(REPO_ROOT / sweep_folder / "sweep_results.csv", index=False)
 
     return results
+
+
+def sweep_dir(configs: dict) -> Path:
+    """Folder of the configured sweep: <paths.sweep_root>/<sweep.name>, or the parameter's key if name is null."""
+    sweep_name = configs["sweep"]["name"] or configs["sweep"]["parameter"].split(".")[-1]
+    return REPO_ROOT / configs["paths"]["sweep_root"] / sweep_name
 
 
 def set_parameter(configs: dict, parameter: str, value) -> None:

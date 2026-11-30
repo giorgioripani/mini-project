@@ -205,14 +205,31 @@ Requirements, in addition to "Before the first run": `pip install -e .` once in 
 script imports `vamr`), and the WP1 map in `outputs/wp1/`: `sfm_aligned/`, `feats-superpoint-n4096-r1024.h5` and
 `global-feats-netvlad.h5`.
 
-### 3. Results
+### 3. Plot
+
+Cell 4 of `run_experiment.ipynb` plots the sweep (only when `sweep.parameter` is set):
+
+```python
+from vamr.wp2.plotting import plot_sweep
+from vamr.wp2.sweep import sweep_dir
+plot_sweep(sweep_dir(cfg))
+```
+
+It shows four line plots against the swept parameter: median position error [cm], median rotation error [°], recall at
+the three thresholds (share of all queries) and runtime of each run [s]. Numeric values are placed at their value on
+the x axis, other values (e.g. `none` / `clahe`) evenly in sweep order; failed values are left out. It saves the figure as
+`<sweep folder>/plots/sweep_performance.png`. It reads only `sweep_results.csv`, so it can also be run later for a
+sweep that already finished: set the same `sweep:` section and run cells 1, 2 and 4.
+
+### 4. Results
 
 ```
 outputs/wp2/sweeps/<sweep name>/
 ├── <key>=<value 1>/      full run folder: images, query_times.csv, queries_with_intrinsics.txt, features,
 │                         pairs, matches, results.txt (hloc poses), *_hloc_per_query.csv (errors per query), ...
 ├── <key>=<value 2>/
-└── sweep_results.csv     one row per value
+├── sweep_results.csv     one row per value
+└── plots/sweep_performance.png
 ```
 
 `sweep_results.csv` columns: `parameter`, `value`, `run`, `status` (`ok` or `failed: <reason>`), `num_queries`,
