@@ -17,6 +17,7 @@ import copy
 import subprocess
 import sys
 from pathlib import Path
+import yaml
 
 import pandas as pd
 
@@ -119,7 +120,9 @@ def localize_and_evaluate(run_dir: Path) -> None:
     poses and evaluation tables are written into the run folder itself. The GT camera follows the run's
     config_used.yaml (cam1 for unrectified queries).
     """
-    command = [sys.executable, str(LOCALIZE_SCRIPT), "--run", str(run_dir), "--eval-dir", str(run_dir)]
+    used = yaml.safe_load((run_dir / "config_used.yaml").read_text())
+    command = [sys.executable, str(LOCALIZE_SCRIPT), "--run", str(run_dir), "--eval-dir", str(run_dir),
+               "--seq", used["run"]["sequence"]]
     subprocess.run(command, check=True, cwd=REPO_ROOT)
 
 
