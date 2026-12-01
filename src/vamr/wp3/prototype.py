@@ -99,73 +99,98 @@ def match_one(matcher, fe: dict, fm: dict, device) -> np.ndarray:
 # The prototype run
 # ---------------------------------------------------------------------------------------------------------------------
 
-def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: int = 10,
-        seq: str = "01_peanuts_light", device: str = "cpu", seed: int = 0) -> pd.DataFrame:
+def setup(cfg: dict, seq: str = "01_peanuts_light", device: str = "cpu", t_range_s=(0.0, 2.1)) -> dict:
+    """Everything a query needs, loaded once: map, map features, networks, camera, GT, events of t_range_s
+    (seconds after the first GT time, with margin for the longest window)."""
     device = torch.device(device)
-    query_offsets_s = np.arange(0.2, 2.01, 0.2) if query_offsets_s is None else np.asarray(query_offsets_s)
     t0_gt = load_groundtruth(seq)["t"][0]
-    q_times = t0_gt + query_offsets_s
-
     model = pycolmap.Reconstruction(str(WP1 / "sfm_aligned"))
     map_names = sorted(img.name for img in model.images.values())
     frame_t = pd.read_csv(WP1 / "map_frames.csv").set_index("name")["t"]
-    map_times = np.array([frame_t[n] for n in map_names])
 
     t = time.time()
     map_feats = map_features_option_a(cfg, map_names, device)
     print(f"map features: {len(map_names)} frames ({time.time() - t:.0f} s)", flush=True)
+    return {
+        "cfg": cfg, "seq": seq, "device": device, "t0_gt": t0_gt, "model": model, "map_names": map_names,
+        "map_times": np.array([frame_t[n] for n in map_names]), "map_feats": map_feats,
+        "ev_net": load_event_extractor(cfg, device), "matcher": load_matcher(cfg, device),
+        "cam": cam1_camera(), "gt": ground_truth(seq, "cam1"),
+        "events": load_events(seq, t0_gt + t_range_s[0] - 0.06, t0_gt + t_range_s[1]),
+    }
 
-    ev_net, matcher = load_event_extractor(cfg, device), load_matcher(cfg, device)
-    cam, gt = cam1_camera(), ground_truth(seq, "cam1")
-    events_all = load_events(seq, q_times.min() - max(windows_s) - 0.01, q_times.max() + 0.001)
 
+def localize_query(ctx: dict, t_offset_s: float, window_s: float, top_k: int = 10, seed: int = 0) -> dict:
+    """One event window ending at (first GT time + t_offset_s): matches, 2D-3D pairs, pose, diagnostics.
+    Returns a dict with the summary `row` (one line of the prototype CSV) and the details used for figures."""
+    tq = ctx["t0_gt"] + t_offset_s
+    R_wc, c_gt = ctx["gt"](tq)
+    R_gt = R_wc.T
+    t_gt = -R_gt @ c_gt
+    cam, model, map_names = ctx["cam"], ctx["model"], ctx["map_names"]
+    nearest = map_names[int(np.argmin(np.abs(ctx["map_times"] - tq)))]
+
+    t = time.time()
+    ev = ctx["events"]
+    sel = (ev["t"] > tq - window_s) & (ev["t"] <= tq)
+    events = {k: v[sel] for k, v in ev.items()}
+    fe = event_features(ctx["cfg"], ctx["ev_net"], events, ctx["device"])
+    kp = einexus_to_hloc(fe["sparse_positions"][0])
+
+    per_frame = {n: match_one(ctx["matcher"], fe, ctx["map_feats"][n], ctx["device"]) for n in map_names}
+    ranked = sorted(map_names, key=lambda n: -len(per_frame[n]))[:top_k]
+    pairs = lift_matches_to_3d(kp, [(n, per_frame[n]) for n in ranked], model)
+
+    # GT match precision: project each pair's 3D point with the GT pose into the event camera
+    err = reprojection_error_gt(pairs["xyz"], pairs["uv"], R_gt, t_gt, cam)
+    precision = [float(np.mean(err < px)) if len(err) else np.nan for px in PRECISION_PX]
+
+    pose = estimate_pose(pairs["uv"], pairs["xyz"], cam, random_seed=seed)
+    pos_err = rot_err = np.nan
+    if pose is not None:
+        pos_err = float(np.linalg.norm(camera_center(pose["R"], pose["t"]) - c_gt))
+        rot_err = rotation_error_deg(pose["R"], R_gt)
+    row = {
+        "t_offset_s": round(float(t_offset_s), 3), "window_ms": round(1000 * window_s), "n_events": int(sel.sum()),
+        "event_kps": len(kp), "best_frame_matches": len(per_frame[ranked[0]]),
+        "matches_topk": int(sum(len(per_frame[n]) for n in ranked)), "pairs_2d3d": len(pairs["uv"]),
+        "precision_5px": precision[0], "precision_12px": precision[1], "nearest_in_topk": nearest in ranked,
+        "num_inliers": 0 if pose is None else pose["num_inliers"],
+        "pos_err_m": pos_err, "rot_err_deg": rot_err, "runtime_s": round(time.time() - t, 1),
+    }
+    return {"row": row, "events": events, "kp": kp, "scores": fe["sparse_positions"][0][:, 2].cpu().numpy(),
+            "per_frame": per_frame, "ranked": ranked, "nearest": nearest, "pairs": pairs, "pair_err_px": err,
+            "pose": pose, "R_gt": R_gt, "t_gt": t_gt}
+
+
+def reprojection_error_gt(xyz: np.ndarray, uv: np.ndarray, R_gt: np.ndarray, t_gt: np.ndarray,
+                          cam: pycolmap.Camera) -> np.ndarray:
+    """Pixel distance between `uv` (COLMAP convention) and `xyz` projected with the GT pose; inf behind the camera."""
+    if len(xyz) == 0:
+        return np.zeros(0)
+    p_cam = np.asarray(xyz) @ R_gt.T + t_gt
+    front = p_cam[:, 2] > 0
+    err = np.full(len(p_cam), np.inf)
+    err[front] = np.linalg.norm(cam.img_from_cam(p_cam[front]) - np.asarray(uv)[front], axis=1)
+    return err
+
+
+def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: int = 10,
+        seq: str = "01_peanuts_light", device: str = "cpu", seed: int = 0) -> pd.DataFrame:
+    """All queries x windows -> outputs/wp3/prototype/prototype_<matcher>.csv (one row per query and window)."""
+    query_offsets_s = np.arange(0.2, 2.01, 0.2) if query_offsets_s is None else np.asarray(query_offsets_s)
+    ctx = setup(cfg, seq, device, t_range_s=(float(query_offsets_s.min()) - max(windows_s),
+                                             float(query_offsets_s.max()) + 0.001))
     rows = []
-    for tq, off in zip(q_times, query_offsets_s):
-        R_wc, c_gt = gt(tq)
-        R_gt = R_wc.T
-        t_gt = -R_gt @ c_gt
-        nearest = map_names[int(np.argmin(np.abs(map_times - tq)))]
+    for off in query_offsets_s:
         for win in windows_s:
-            t = time.time()
-            sel = (events_all["t"] > tq - win) & (events_all["t"] <= tq)
-            events = {k: v[sel] for k, v in events_all.items()}
-            fe = event_features(cfg, ev_net, events, device)
-            kp = einexus_to_hloc(fe["sparse_positions"][0])
-
-            per_frame = {n: match_one(matcher, fe, map_feats[n], device) for n in map_names}
-            ranked = sorted(map_names, key=lambda n: -len(per_frame[n]))[:top_k]
-            pairs = lift_matches_to_3d(kp, [(n, per_frame[n]) for n in ranked], model)
-
-            # GT match precision: project each pair's 3D point with the GT pose into the event camera
-            if len(pairs["uv"]):
-                p_cam = pairs["xyz"] @ R_gt.T + t_gt
-                front = p_cam[:, 2] > 0
-                err = np.full(len(p_cam), np.inf)
-                err[front] = np.linalg.norm(cam.img_from_cam(p_cam[front]) - pairs["uv"][front], axis=1)
-                precision = [float(np.mean(err < px)) for px in PRECISION_PX]
-            else:
-                precision = [np.nan, np.nan]
-
-            pose = estimate_pose(pairs["uv"], pairs["xyz"], cam, random_seed=seed)
-            pos_err = rot_err = np.nan
-            if pose is not None:
-                pos_err = float(np.linalg.norm(camera_center(pose["R"], pose["t"]) - c_gt))
-                rot_err = rotation_error_deg(pose["R"], R_gt)
-            rows.append({
-                "t_offset_s": round(float(off), 3), "window_ms": round(1000 * win), "n_events": int(sel.sum()),
-                "event_kps": len(kp), "best_frame_matches": len(per_frame[ranked[0]]),
-                "matches_topk": int(sum(len(per_frame[n]) for n in ranked)), "pairs_2d3d": len(pairs["uv"]),
-                "precision_5px": precision[0], "precision_12px": precision[1], "nearest_in_topk": nearest in ranked,
-                "num_inliers": 0 if pose is None else pose["num_inliers"],
-                "pos_err_m": pos_err, "rot_err_deg": rot_err, "runtime_s": round(time.time() - t, 1),
-            })
-            r = rows[-1]
+            r = localize_query(ctx, off, win, top_k, seed)["row"]
+            rows.append(r)
             print(f"t+{off:.1f}s win {r['window_ms']:3d} ms: {r['n_events']:>7d} ev, {r['event_kps']} kps, "
                   f"best frame {r['best_frame_matches']} matches, pairs {r['pairs_2d3d']}, "
                   f"precision@5/12px {r['precision_5px']:.2f}/{r['precision_12px']:.2f}, "
-                  f"nearest-in-top{top_k} {r['nearest_in_topk']}, "
-                  f"inliers {r['num_inliers']}, err {100 * pos_err:.1f} cm / {rot_err:.2f} deg ({r['runtime_s']} s)",
-                  flush=True)
+                  f"nearest-in-top{top_k} {r['nearest_in_topk']}, inliers {r['num_inliers']}, "
+                  f"err {100 * r['pos_err_m']:.1f} cm / {r['rot_err_deg']:.2f} deg ({r['runtime_s']} s)", flush=True)
     df = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT / f"prototype_{cfg['matching']['matcher']}.csv", index=False)
