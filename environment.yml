@@ -33,3 +33,7 @@ dependencies:
       - tqdm
       - pyyaml
       - jupyter
+      # WP3 (EI-Nexus, third_party/EI-Nexus): its model configs need omegaconf, its modules import rich.
+      # Not EI-Nexus's own requirements.txt (Linux/CUDA, PyTorch 2.2); see README_WP3.md 4.1.
+      - omegaconf
+      - rich
