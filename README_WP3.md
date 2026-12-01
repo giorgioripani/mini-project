@@ -1,6 +1,6 @@
 # WP3: direct event–image matching with EI-Nexus
 
-VAMR mini-project · group of 4 · deadline 4 January 2027
+VAMR mini-project · group of 4 · deadline 4 January 2027 · WP3 owner: Person 4 (all components below)
 
 This file says **what WP3 has to build**: the problem, the code files, where they live, and the inputs and outputs of each, so that WP3 plugs into the existing pipeline without changing WP1, WP2 or the shared code. Like `README_roles.md`, it doesn't say how to implement each piece. Read `README_roles.md` first: every rule and file format there still applies, and this file only adds to it.
 
@@ -54,7 +54,7 @@ WP3:  events → voxel grid → EI-Nexus event extractor ─┐                 
 | Matches | Written in hloc's matches format (`README_roles.md`, section 3), with the pair name made by hloc's own `hloc.utils.parsers.names_to_pair(query, map_image)`, not by hand. `matches0[a]` = index **into WP1's map keypoints** of the map frame, or -1. |
 | RANSAC | Same seed for hloc (`localize_sfm`) and ours (`localize_from_hloc_files`), as in WP2, so the two must give identical poses. |
 | Imports | `import torch` before anything that imports `pycolmap` (macOS segfault), or set `OMP_NUM_THREADS=1` and `KMP_DUPLICATE_LIB_OK=TRUE`. EI-Nexus modules are imported **only** through `src/vamr/wp3/load_einexus.py` (it sets up `sys.path` and the SiLK stub, section 4.1). |
-| Environment | The team's `vamr` environment, plus `omegaconf` and `rich`. Don't use EI-Nexus's `requirements.txt` (Linux/CUDA, PyTorch 2.2). Pass `device` explicitly everywhere (`run.device`: `auto` / `cpu` / `mps` / `cuda`); EI-Nexus's classes default to `"cuda"`. |
+| Environment | The team's `vamr` environment (`environment.yml` includes `omegaconf` and `rich` for WP3; existing environments: `conda env update -f environment.yml --prune`). Don't use EI-Nexus's `requirements.txt` (Linux/CUDA, PyTorch 2.2). Pass `device` explicitly everywhere (`run.device`: `auto` / `cpu` / `mps` / `cuda`); EI-Nexus's classes default to `"cuda"`. |
 | Settings | All run settings in `src/vamr/wp3/wp3_configs.yaml`: one file = one run, the same pattern as `wp2_configs.yaml`, and every run writes `config_used.yaml`. |
 
 ---
@@ -87,11 +87,9 @@ Both `feats-einexus-*.h5` files follow the local-features table of `README_roles
 
 ## 4. Components
 
-Each component lists suggested files, inputs and outputs. The split into components is what keeps the pipeline intact: each one only reads files written by the previous ones. Owners are suggestions; agree on them as a team.
+Each component lists its files, inputs and outputs. The split into components is what keeps the pipeline intact: each one only reads files written by the previous ones, so each can be built and tested on its own.
 
 ### 4.1 Setup: EI-Nexus code and weights
-
-**Suggested owner:** anyone, first.
 
 **The code.** https://github.com/ZhonghuaYi/EI-Nexus_official (GPL-3.0; checked at commit `292d8fd`, "update configs"). It is research code for training and benchmarking on MVSEC/EC, with no ready-made "match these events against this image" API, so we write a thin loader around its modules.
 
@@ -137,15 +135,13 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 | `src/vamr/wp3/conventions.py` | `einexus_to_hloc(pos) -> (N, 2) xy`; `hloc_to_einexus(xy, scores=None) -> (N, 3)`; the only place where the (y, x)+0.5 ↔ (x, y) conversion happens |
 | `src/vamr/wp3/wp3_configs.yaml` | run settings (see the table at the end of 4.2) |
 
-New Python dependencies (`omegaconf`, `rich`) go into `environment.yml` under `pip:`, only if they don't change the pinned `torch==2.4.1` / `torchvision==0.19.1`.
+`omegaconf` and `rich` are in `environment.yml` (under `pip:`). Any further dependency goes there too, only if it doesn't change the pinned `torch==2.4.1` / `torchvision==0.19.1`.
 
 **Done when:** in the `vamr` environment, on CPU or MPS, `load_einexus.py` builds the event extractor and LightGlue from the two MVSEC SuperPoint checkpoints with **no missing or unexpected keys**, and a random `(1, 16, 480, 640)` tensor with a full mask returns keypoints and 256-d descriptors.
 
 ---
 
 ### 4.2 Event queries: windows → event keypoints
-
-**Suggested owner:** Person 3 (the event side, as in WP2).
 
 **Inputs**
 - Events via `vamr.eds_io.load_events` / `events_between` (`x, y` raw cam1 pixels, `t` seconds, `p` ±1). This dict already has the keys EI-Nexus's `events_to_voxel_grid` expects. Reuse WP2's windowing (`vamr.wp2.event_windows`) where it fits; don't copy it.
@@ -182,8 +178,6 @@ New Python dependencies (`omegaconf`, `rich`) go into `environment.yml` under `p
 ---
 
 ### 4.3 Matching events ↔ map frames (keeping WP1's keypoint indices)
-
-**Suggested owner:** Person 1 (map side) for the map features (`map_features.py`, computed once per map), Person 4 for the matching and the matches file (`match_events.py`).
 
 **The constraint again.** The matches file must index **WP1's map keypoints** (`outputs/wp1/feats-superpoint-n4096-r1024.h5`).
 
@@ -231,8 +225,6 @@ The matcher then gets WP1's keypoints with descriptors exactly as EI-Nexus produ
 ---
 
 ### 4.4 Pose and evaluation
-
-**Suggested owner:** Person 4.
 
 **Nothing new is needed in the pose code.** `vamr.pose.localize_from_hloc_files` already reads query keypoints from any hloc-format features file and matches from any hloc-format matches file, and looks up the 3D points through WP1's map keypoint indices, which is exactly what 4.3 guarantees. The only new piece is a script that wires the WP3 files into the existing functions, the WP3 counterpart of `scripts/localize_e2vid.py` (which stays unchanged). EI-Nexus itself is not needed in this step.
 
