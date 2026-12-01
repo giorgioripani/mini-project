@@ -177,7 +177,7 @@ New Python dependencies (`omegaconf`, `rich`) go into `environment.yml` under `p
 | `queries` | `mode` / `interval` / `max_queries`, the same meaning as WP2, so query times can match a WP2 run |
 | `matching` | `matcher` (`mnn` / `lightglue`), `map_frames` (`all`, or every k-th), `top_k_frames` (K), `map_keypoints` (`wp1` = option A, default / `einexus` = option B), `association_radius_px` (option B only), `max_map_keypoints` (null, or e.g. 1024 to keep WP1's best-scoring ones) |
 
-**Done when:** for a few windows, the event keypoints plotted on `images/query_events/` sit on scene structure (edges), not on noise, every keypoint lies on a pixel of the event mask, and the file formats above are respected (keypoints converted with `conventions.einexus_to_hloc`). Use the **same query times as a WP2 run** (same `queries` settings) so WP2 and WP3 compare the same moments.
+**Done when:** for a few windows, the event keypoints plotted on `images/query_events/` sit on scene structure (edges), not on noise, every keypoint lies within 1 px of a pixel with events (EI-Nexus dilates the mask by one pixel on purpose), and the file formats above are respected (keypoints converted with `conventions.einexus_to_hloc`). Use the **same query times as a WP2 run** (same `queries` settings) so WP2 and WP3 compare the same moments.
 
 ---
 
