@@ -101,7 +101,8 @@ def match_one(matcher, fe: dict, fm: dict, device) -> np.ndarray:
 
 def setup(cfg: dict, seq: str = "01_peanuts_light", device: str = "cpu", t_range_s=(0.0, 2.1)) -> dict:
     """Everything a query needs, loaded once: map, map features, networks, camera, GT, events of t_range_s
-    (seconds after the first GT time, with margin for the longest window)."""
+    (seconds after the first GT time, with margin for the longest window). t_range_s=None: no events are
+    preloaded and every query reads its own window from events.h5 (for long spans: 10 s of events is ~2.5 GB)."""
     device = torch.device(device)
     t0_gt = load_groundtruth(seq)["t"][0]
     model = pycolmap.Reconstruction(str(WP1 / "sfm_aligned"))
@@ -116,7 +117,7 @@ def setup(cfg: dict, seq: str = "01_peanuts_light", device: str = "cpu", t_range
         "map_times": np.array([frame_t[n] for n in map_names]), "map_feats": map_feats,
         "ev_net": load_event_extractor(cfg, device), "matcher": load_matcher(cfg, device),
         "cam": cam1_camera(), "gt": ground_truth(seq, "cam1"),
-        "events": load_events(seq, t0_gt + t_range_s[0] - 0.06, t0_gt + t_range_s[1]),
+        "events": None if t_range_s is None else load_events(seq, t0_gt + t_range_s[0] - 0.06, t0_gt + t_range_s[1]),
     }
 
 
@@ -132,6 +133,8 @@ def localize_query(ctx: dict, t_offset_s: float, window_s: float, top_k: int = 1
 
     t = time.time()
     ev = ctx["events"]
+    if ev is None:  # read just this window (plus a margin) from events.h5
+        ev = load_events(ctx["seq"], tq - window_s - 0.001, tq + 0.001)
     sel = (ev["t"] > tq - window_s) & (ev["t"] <= tq)
     events = {k: v[sel] for k, v in ev.items()}
     fe = event_features(ctx["cfg"], ctx["ev_net"], events, ctx["device"])
@@ -173,6 +176,36 @@ def reprojection_error_gt(xyz: np.ndarray, uv: np.ndarray, R_gt: np.ndarray, t_g
     err = np.full(len(p_cam), np.inf)
     err[front] = np.linalg.norm(cam.img_from_cam(p_cam[front]) - np.asarray(uv)[front], axis=1)
     return err
+
+
+def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 0.05), out_dir: Path = OUT,
+                       top_k: int = 10, seq: str = "01_peanuts_light", device: str = "cpu", seed: int = 0) -> dict:
+    """WP3 on the query times of another run (e.g. a WP2 query_times.csv: same names, each window ending at that
+    query's t_end), so WP2 and WP3 are compared on the same moments. Per window length, writes in out_dir:
+        results_<w>ms.txt (+ _logs.pkl)   results format + inlier counts in hloc's log layout (vamr.evaluation reads both)
+        diagnostics_<w>ms.csv             one row per query (prototype columns + name, t_end)
+    Returns {window_ms: results path}."""
+    from vamr.pose import write_inlier_logs, write_results
+
+    qt = pd.read_csv(query_times_csv)
+    ctx = setup(cfg, seq, device, t_range_s=None)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for win in windows_s:
+        poses, logs, rows = {}, {}, []
+        for k, (name, t_end) in enumerate(zip(qt["name"], qt["t_end"])):
+            r = localize_query(ctx, float(t_end) - ctx["t0_gt"], win, top_k, seed)
+            poses[name] = r["pose"]
+            logs[name] = {"num_inliers": r["row"]["num_inliers"], "num_pairs_2d3d": r["row"]["pairs_2d3d"]}
+            rows.append({"name": name, "t_end": float(t_end), **r["row"]})
+            if k % 10 == 0:
+                print(f"{round(1000 * win)} ms: {k + 1}/{len(qt)} queries", flush=True)
+        ms = round(1000 * win)
+        paths[ms] = out_dir / f"results_{ms}ms.txt"
+        write_results(poses, paths[ms])
+        write_inlier_logs(logs, f"{paths[ms]}_logs.pkl")
+        pd.DataFrame(rows).to_csv(out_dir / f"diagnostics_{ms}ms.csv", index=False)
+    return paths
 
 
 def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: int = 10,
