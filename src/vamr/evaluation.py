@@ -238,7 +238,8 @@ def evaluate_results_file(
     Returns (per-query table, summary dict, summary text).
     """
     import matplotlib
-    matplotlib.use("Agg")
+    if "inline" not in matplotlib.get_backend():  # scripts: no window needed; notebooks: keep inline plotting working
+        matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     results_path = Path(results_path)

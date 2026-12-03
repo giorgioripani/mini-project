@@ -1,0 +1,43 @@
+# =====================================================================================================================
+# WP3 configuration: direct event-image matching with EI-Nexus (README_WP3.md)
+#
+# Status tags in the comments:
+#   [active]   used by the code as it is now
+#   [planned]  described in README_WP3.md; the code that uses it comes with that component
+#
+# Units: time in SECONDS, image sizes in PIXELS (team convention, README_roles.md).
+# Paths are relative to the repo root (mini-project/), except the EI-Nexus ones (relative to paths.einexus_dir).
+# =====================================================================================================================
+
+run:
+  name: null                      # [planned] run folder outputs/wp3/runs/<name>/ (4.2)
+  overwrite: false                # [planned]
+  sequence: 01_peanuts_light      # [planned] EDS sequence under data/EDS/
+  device: auto                    # [active]  auto = cuda if available, else mps (Apple GPU) if available, else cpu
+  t_start: 0.0                    # [planned] seconds after the first ground-truth time, as in WP2
+  t_end: 10.0                     # [planned]
+
+paths:
+  einexus_dir: third_party/EI-Nexus                                  # [active] clone of github.com/ZhonghuaYi/EI-Nexus_official
+  ckpt_stage1: ckpts/MVSEC_EI_SP_MNN_Stage1.pth                      # [active] event extractor (+ SuperPoint copy), used with MNN
+  ckpt_stage2: ckpts/MVSEC_EI_SP_LG_ft_Stage2.pth                    # [active] its OWN event extractor + fine-tuned LightGlue
+  model_config_mnn: configs/model/test/EI_SP_MNN.yaml                # [active] EI-Nexus model config for matcher = mnn
+  model_config_lightglue: configs/model/test/EI_SP_LG.yaml           # [active] EI-Nexus model config for matcher = lightglue
+  calib: data/EDS/calib.yaml                                         # [planned] (4.2)
+  wp1_dir: outputs/wp1                                               # [planned] (4.3)
+  map_features_dir: outputs/wp3/map_features                         # [planned] (4.3)
+  output_root: outputs/wp3/runs                                      # [planned] (4.2)
+
+# Overrides of EI-Nexus's event_extractor.vgg config (README_WP3.md 4.2). Defaults = the released checkpoints' settings.
+keypoints:
+  detection_top_k: 1024           # [active] max keypoints per event window
+  nms_radius: 4                   # [active] non-maximum suppression radius (pixels)
+  remove_borders: 4               # [active] ignore keypoints this close to the image border (pixels)
+  input_scale: 1.0                # [planned] < 1 = run the network on a downscaled tensor (4.2)
+
+matching:
+  matcher: mnn                    # [active] mnn (stage-1 checkpoint) / lightglue (stage-2 checkpoint, its own event extractor)
+  map_frames: all                 # [planned] (4.3)
+  top_k_frames: 10                # [planned] (4.3)
+  map_keypoints: wp1              # [planned] wp1 = option A (WP1 keypoints + EI-Nexus descriptors) / einexus = option B
+  max_map_keypoints: null         # [planned] e.g. 1024 to keep WP1's best-scoring keypoints (4.3)
