@@ -44,6 +44,8 @@ def colmap_config(configs: dict, sequence: str, window_size: int, t_start: float
           span warm up its memory (if the sequence has events there)
         - t_start / t_end: seconds after the first ground-truth time; None / None = the whole sequence
         - no enhancement, no query cap, no sweep
+        - E2VID post-processing fixed to the best settings of image_quality_test.ipynb (01_peanuts_light, mini SfM):
+          unsharp 0.3, automatic contrast, bilateral filter sigma 1.0 (wp2_configs.yaml is not changed)
     """
     cfg = copy.deepcopy(configs)
     name = colmap_name(sequence, window_size, t_start, t_end)
@@ -56,6 +58,7 @@ def colmap_config(configs: dict, sequence: str, window_size: int, t_start: float
     cfg["warmup"]["pre_roll"] = 0.5          # E2VID's memory settles on events before the span, so the first images are usable
     cfg["queries"].update(mode="fixed_interval", interval=interval, max_queries=None)
     cfg["enhancement"]["method"] = "none"
+    cfg["e2vid"].update(unsharp_mask_amount=0.3, auto_hdr=True, bilateral_filter_sigma=1.0)
     cfg["sweep"]["parameter"] = None
     cfg["colmap_export"] = {"name": name, "interval_s": interval}  # recorded in config_used.yaml
     return cfg
