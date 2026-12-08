@@ -242,31 +242,40 @@ def run_baseline(
     num_matched: int = 10,
     seq: str = "01_peanuts_light",
     camera: str = "cam0",
+    relocalize: bool = False,
 ):
     """
     All the steps in order; every file goes to out_dir (outputs/wp4). seq = the sequence of the map (for its GT),
     camera = camera of the map images ("cam0" RGB frames, "cam1" E2VID images).
+    relocalize = False: if out_dir already has results_query_frames.txt, the localization is skipped and only the
+    evaluation is recomputed; True: everything is computed again.
     """
     map_dir, out_dir = Path(map_dir), Path(out_dir)# it gets the paths
     out_dir.mkdir(parents=True, exist_ok=True)# makes the folder for the output 
 
-    names = query_frame_names(images_dir)#The list of the 183 held-out frames, as query_frames/frame_….png
+    results = out_dir / "results_query_frames.txt"
+    if relocalize or not results.exists():
 
-    query_local, query_global = extract_query_features(names, images_dir, out_dir)#SuperPoint and NetVLAD on those frames. It returns the two feature files in outputs/wp4
+        names = query_frame_names(images_dir)#The list of the 183 held-out frames, as query_frames/frame_….png
 
-    queries = write_queries_list(names, map_dir / "map_camera.txt", out_dir / "queries_with_intrinsics.txt")#Writes the query list with the camera from outputs/wp1/map_camera.txt
+        query_local, query_global = extract_query_features(names, images_dir, out_dir)#SuperPoint and NetVLAD on those frames. It returns the two feature files in outputs/wp4
 
-    pairs = retrieve_pairs(
-        query_global, map_dir / f"{GLOBAL_CONF['output']}.h5", out_dir / f"pairs-query_frames-netvlad{num_matched}.txt", num_matched
-    )# does the retrieval and and writes the 10 best map images per query to pairs-query_frames-netvlad10.txt
+        queries = write_queries_list(names, map_dir / "map_camera.txt", out_dir / "queries_with_intrinsics.txt")#Writes the query list with the camera from outputs/wp1/map_camera.txt
 
-    matches = match_queries(
-        pairs, query_local, map_dir / f"{LOCAL_CONF['output']}.h5", out_dir / "matches-query_frames-lightglue.h5"
-    )#LightGlue on those pairs, between the queries' keypoints (query_local) and the map's keypoints
+        pairs = retrieve_pairs(
+            query_global, map_dir / f"{GLOBAL_CONF['output']}.h5", out_dir / f"pairs-query_frames-netvlad{num_matched}.txt", num_matched
+        )# does the retrieval and and writes the 10 best map images per query to pairs-query_frames-netvlad10.txt
 
-    results = localize(sfm_dir, queries, pairs, query_local, matches, out_dir / "results_query_frames.txt")#PnP + RANSAC on the aligned map, writing the 183 poses (world→camera) plus the logs.
+        matches = match_queries(
+            pairs, query_local, map_dir / f"{LOCAL_CONF['output']}.h5", out_dir / "matches-query_frames-lightglue.h5"
+        )#LightGlue on those pairs, between the queries' keypoints (query_local) and the map's keypoints
 
-    return evaluate(results, out_dir / "summary_query_frames.txt", out_dir / "errors_query_frames.png", seq=seq, camera=camera)#Compares the poses with the cam0 GT, writes the summary and the plot, and returns the per-query table
+        results = localize(sfm_dir, queries, pairs, query_local, matches, out_dir / "results_query_frames.txt")#PnP + RANSAC on the aligned map, writing the 183 poses (world→camera) plus the logs.
+
+    else:
+        print(f"{results} already exists: only the evaluation is recomputed (relocalize=True to localize again)")
+
+    return evaluate(results, out_dir / "summary_query_frames.txt", out_dir / "errors_query_frames.png", frames_csv=map_dir / "map_frames.csv", seq=seq, camera=camera)#Compares the poses with the cam0 GT, writes the summary and the plot, and returns the per-query table
 
 
 if __name__ == "__main__":

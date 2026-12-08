@@ -10,7 +10,7 @@ map:
                                   # give a new name to build another map of the same sequence (e.g. 01_peanuts_light_blur0.9)
   output_root: outputs/wp1        # every map gets its own subfolder here: undistorted/, images/, features .h5, sfm/,
                                   # sfm_aligned/, map_camera.txt, map_frames.csv, reports, config_used.yaml and baseline/
-  overwrite: true                 # false = stop with an error if the map folder already has content
+  overwrite: false                # false = stop with an error if the map folder already has content
                                   # true  = delete the map folder (with baseline/ inside it) and rebuild from scratch
   device: auto                    # auto = cuda if an NVIDIA GPU is available, else cpu | cuda | cpu
 
@@ -82,6 +82,9 @@ baseline:
                                   # A folder set here is never deleted by map.overwrite: use a new one for each run
                                   # (old query features stay in its .h5 files)
   num_matched: 10                 # integer >= 1: map images retrieved (NetVLAD) and matched for each query
+  relocalize: false               # false = if the baseline folder already has results, skip the localization and only
+                                  #         recompute the evaluation (e.g. after a fix in the evaluation)
+                                  # true  = localize the held-out frames again
   other_sequences: []             # other sequences of the SAME scene localized in this map; [] = none.
                                   # One entry per sequence, results in <baseline folder>/<sequence>/:
                                   #   - {sequence: 07_ziggy_and_fuzz_hdr, stride: 10, offset: 5, t_start: 0.0, t_end: 10.0}
