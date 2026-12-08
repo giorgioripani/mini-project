@@ -32,7 +32,7 @@ MAPPER_OPTIONS = dict(
 
 
 
-def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local_feats: str | Path, matches: str | Path, intr_txt: str | Path) -> pycolmap.Reconstruction:
+def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local_feats: str | Path, matches: str | Path, intr_txt: str | Path, mapper: dict | None = None, mapper_options: dict | None = None) -> pycolmap.Reconstruction:
     """
     sfm_dir     :   where to put the output
     img_dir     :   images path
@@ -40,6 +40,8 @@ def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local
     local_feats :   .h5 file of features extracted by SuperPoint
     matches     :   .h5 file with the matches output of LightGlue
     intr_txt  :   .txt file with the intrinsics of the camera
+    mapper          :   overrides of MAPPER (None = the values above)
+    mapper_options  :   overrides of MAPPER_OPTIONS (None = the values above)
     """
 
     sfm_dir, img_dir, pairs, local_feats, matches, intr_txt = Path(sfm_dir), Path(img_dir), Path(pairs), Path(local_feats), Path(matches), Path(intr_txt)
@@ -48,6 +50,9 @@ def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local
     image_options = dict(camera_model="PINHOLE", camera_params=",".join(str(p) for p in params))
 
     image_list = sorted(n for n in list_h5_names(local_feats) if n.startswith("map/"))
+
+    options = {**MAPPER_OPTIONS, **(mapper_options or {})}
+    options["mapper"] = {**MAPPER, **(mapper or {})}
 
     model = reconstruction.main(
 
@@ -62,7 +67,7 @@ def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local
         min_match_score = MIN_MATCH_SCORE,
         image_list = image_list,
         image_options = image_options,
-        mapper_options = MAPPER_OPTIONS,
+        mapper_options = options,
     )
 
     if model is None:
