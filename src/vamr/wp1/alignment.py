@@ -245,10 +245,24 @@ def align_map(
     frames_csv: str | Path = WP1_DIR / "map_frames.csv",# the directory of map_frames.csv
     report_path: str | Path = WP1_DIR / "alignment.txt",#where to write the report
     seq: str = "01_peanuts_light",# the sequence
+    rot_weight: float = 1.0,
+    outlier_factor: float = 3.0,
+    min_outlier_error: float = 0.05,
+    camera: str = "cam0",
 ) -> dict:# returns the result dictionary
-    """Align the SfM map of WP1 to the ground truth and write sfm_aligned/ and alignment.txt."""
+    """
+    Align the SfM map of WP1 to the ground truth and write sfm_aligned/ and alignment.txt.
+    camera: camera that took the map images, "cam0" (RGB frames: GT converted with T_cam1_cam0) or "cam1"
+    (E2VID images: the EDS ground truth is already the pose of cam1).
+    """
     model = pycolmap.Reconstruction(str(sfm_dir))
-    result = align_model_to_gt(model, load_map_frame_times(frames_csv), load_groundtruth(seq))
+    gt = load_groundtruth(seq)
+    if camera == "cam1":
+        gt = PoseInterpolator(gt)
+    elif camera != "cam0":
+        raise ValueError(f"camera must be 'cam0' or 'cam1', got {camera!r}")
+    result = align_model_to_gt(model, load_map_frame_times(frames_csv), gt,
+                               rot_weight=rot_weight, outlier_factor=outlier_factor, min_outlier_error=min_outlier_error)
 
     transform_model(model, result["sim"])
     Path(out_dir).mkdir(parents=True, exist_ok=True)

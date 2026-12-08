@@ -1,6 +1,6 @@
 import shutil
 from pathlib import Path
-from vamr.eds_io import load_frame_times, frame_name
+from vamr.eds_io import DATA_ROOT, load_frame_times, frame_name
 import cv2
 from lightglue import SuperPoint, LightGlue
 from lightglue.utils import load_image, rbd
@@ -16,7 +16,7 @@ DEFAULT_BASELINE_THRESHOLD = 4.0        # Degrees of rotation
 DEFAULT_BASELINE_MATCH_THRESHOLD = 30
 DEFAULT_BASELINE_SEARCH_LIMIT = 6
 
-def select_frames(src_dir: str | Path, out_dir: str | Path, frae_time_path: str = "01_peanuts_light", blur_threshold: float = DEFAULT_BLUR_THRESHOLD, blur_window: int = DEFAULT_BLUR_WINDOW, baseline_threshold: float = DEFAULT_BASELINE_THRESHOLD, baseline_search_limit: int = DEFAULT_BASELINE_SEARCH_LIMIT) -> list[int]:
+def select_frames(src_dir: str | Path, out_dir: str | Path, frae_time_path: str = "01_peanuts_light", blur_threshold: float = DEFAULT_BLUR_THRESHOLD, blur_window: int = DEFAULT_BLUR_WINDOW, baseline_threshold: float = DEFAULT_BASELINE_THRESHOLD, baseline_search_limit: int = DEFAULT_BASELINE_SEARCH_LIMIT, baseline_match_threshold: int = DEFAULT_BASELINE_MATCH_THRESHOLD, device: str = "cuda", camera_txt: str | Path | None = None, data_root: str | Path = DATA_ROOT) -> list[int]:
     """
     src_dir:                directory of the undistorted images
     out_dir:                output directory
@@ -26,11 +26,16 @@ def select_frames(src_dir: str | Path, out_dir: str | Path, frae_time_path: str 
     blur_window:            window of frame to be compared for blur avoidance
     baseline_threshold:     threshold (degrees) for point ray to the two cameras
     baseline_search_limit:  after this limit we assume no more imgs will match the last one
+    baseline_match_threshold: minimum inliers to trust the baseline angle of a pair
+    device:                 where SuperPoint and LightGlue run ("cuda" or "cpu")
+    camera_txt:             map_camera.txt of the undistorted images (None = out_dir/map_camera.txt)
+    data_root:              folder that contains frae_time_path/images_timestamps.txt (data/EDS, or data/E2VID)
     """
 
     src_dir, out_dir = Path(src_dir), Path(out_dir)
+    camera_txt = out_dir / "map_camera.txt" if camera_txt is None else Path(camera_txt)
 
-    frame_times = load_frame_times(frae_time_path)                          # (F,) seconds
+    frame_times = load_frame_times(frae_time_path, data_root)                          # (F,) seconds
     times = {frame_name(i): float(t) for i, t in enumerate(frame_times)}
 
     files = sorted(times)               # ['frame_0000000000.png', 'frame_0000000001.png', ...]
@@ -44,7 +49,7 @@ def select_frames(src_dir: str | Path, out_dir: str | Path, frae_time_path: str 
     
 
     def baseline_function(last_frame: str| Path, new_frame: str | Path):
-        return relative_baseline_angle(src_dir / last_frame, src_dir / new_frame, match_threshold = DEFAULT_BASELINE_MATCH_THRESHOLD)
+        return relative_baseline_angle(src_dir / last_frame, src_dir / new_frame, match_threshold = baseline_match_threshold, device = device, camera_txt = camera_txt)
 
     last_keyframe = map_files[-1]
     last_index = clean_list.index(last_keyframe)
@@ -166,14 +171,22 @@ def pick_sharp_frame(img_dir: str | Path, frames: list[str], threshold: float) -
 
 """/////////////////////////////////////////////////////////////"""
 
-W, H, CAM_INTRINSICS = read_map_intrinsics()
-DEVICE = "cuda"
+_BASELINE_MODELS = {}
 
-EXTRACTOR = SuperPoint(max_num_keypoints = 2048).eval().to(DEVICE)
-MATCHER = LightGlue(features = "superpoint").eval().to(DEVICE)
-CAMERA = pycolmap.Camera(model = "PINHOLE", width = W, height = H, params = CAM_INTRINSICS)
+def baseline_models(device: str = "cuda", camera_txt: str | Path | None = None) -> tuple:
+    """
+    SuperPoint, LightGlue and the map camera, built once per (device, camera file) and then reused.
+    """
+    key = (str(device), str(camera_txt))
+    if key not in _BASELINE_MODELS:
+        W, H, cam_intrinsics = read_map_intrinsics() if camera_txt is None else read_map_intrinsics(camera_txt)
+        extractor = SuperPoint(max_num_keypoints = 2048).eval().to(device)
+        matcher = LightGlue(features = "superpoint").eval().to(device)
+        camera = pycolmap.Camera(model = "PINHOLE", width = W, height = H, params = cam_intrinsics)
+        _BASELINE_MODELS[key] = (extractor, matcher, camera)
+    return _BASELINE_MODELS[key]
 
-def relative_baseline_angle(path_a: str | Path, path_b: str | Path, match_threshold: int = 30) -> tuple[float, int]:
+def relative_baseline_angle(path_a: str | Path, path_b: str | Path, match_threshold: int = 30, device: str = "cuda", camera_txt: str | Path | None = None) -> tuple[float, int]:
     """
     path_a     :    path of image A
     path_b     :    path of image B
@@ -181,8 +194,9 @@ def relative_baseline_angle(path_a: str | Path, path_b: str | Path, match_thresh
     """
 
     path_a, path_b = Path(path_a), Path(path_b)
+    EXTRACTOR, MATCHER, CAMERA = baseline_models(device, camera_txt)
 
-    img_a, img_b = load_image(path_a).to(DEVICE), load_image(path_b).to(DEVICE)
+    img_a, img_b = load_image(path_a).to(device), load_image(path_b).to(device)
     feats_a, feats_b = EXTRACTOR.extract(img_a), EXTRACTOR.extract(img_b) # Dictionaries with "keypoints", "keypoint_scores", "descriptors", "image_size"
 
     with torch.no_grad():                                               # We don't need gradients in our NN run -> save GPU memory

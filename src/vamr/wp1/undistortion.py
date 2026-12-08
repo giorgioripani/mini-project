@@ -15,16 +15,17 @@ REPO_ROOT = Path(__file__).resolve().parents[3]                      # mini-proj
 MAP_CAMERA_PATH = REPO_ROOT / "outputs" / "wp1" / "map_camera.txt"
 
 
-def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0.0, overwrite: bool = False) -> list[CamData, np.ndarray, np.ndarray]:
+def undistort_dataset(src_dir: str | Path, dst_dir: str | Path, alpha: float = 0.0, overwrite: bool = False, camera: str = "cam0") -> list[CamData, np.ndarray, np.ndarray]:
     """
     src_dir = Directory of DISTORTED imgs
     dst_dir = Directory of UNDISTORTED imgs
+    camera  = camera of calib.yaml that took the images: "cam0" (RGB frames) or "cam1" (event camera, E2VID images)
 
     Size is the preserved!
     """
     src_dir, dst_dir = Path(src_dir), Path(dst_dir) # Convert strings into paths
 
-    cam = load_calib()["cam0"]          # frame (RGB) camera
+    cam = load_calib()[camera]          # cam0 = frame (RGB) camera, cam1 = event camera
 
     K_new, _ = cv2.getOptimalNewCameraMatrix(cam.K, cam.D, cam.size, alpha = alpha, newImgSize = cam.size)
     map1, map2 = cv2.initUndistortRectifyMap(cam.K, cam.D, None, K_new, cam.size, cv2.CV_32FC1)

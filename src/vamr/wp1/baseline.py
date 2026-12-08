@@ -129,10 +129,11 @@ def evaluate(
     frames_csv: str | Path = WP1_DIR / "map_frames.csv",
     seq: str = "01_peanuts_light",
     query_times: dict[str, float] | None = None,
+    camera: str = "cam0",
 ):
     """
-    Errors of every query against the ground truth of the frame camera (cam0), with Person 4's
-    evaluation.py. Writes the summary (medians, recall) and the error plot; returns the per-query table.
+    Errors of every query against the ground truth of the camera that took the queries (cam0 = RGB frames,
+    cam1 = E2VID images), with Person 4's evaluation.py. Writes the summary (medians, recall) and the error plot; returns the per-query table.
     """
     from vamr.evaluation import (
         format_summary,
@@ -143,13 +144,15 @@ def evaluate(
         summarize,
     )
 
-    gt_cam0 = PoseInterpolator(load_groundtruth(seq), np.linalg.inv(load_calib()["T_cam1_cam0"]))
+    from vamr.evaluation import ground_truth
+
+    gt = ground_truth(seq, camera)
     if query_times is None:
         query_times = load_query_frame_times(frames_csv)
     df = pose_errors(
         read_results(results),
         query_times,
-        gt_cam0,
+        gt,
         num_inliers=load_hloc_num_inliers(f"{results}_logs.pkl"),
     )
 
@@ -164,7 +167,8 @@ def evaluate(
 
 
 def select_sequence_frames(seq: str, out_dir: str | Path, stride: int = 10, offset: int = 5,
-                           t_start: float = 0.0, t_end: float | None = None, min_dt: float = 0.005) -> dict[str, float]:
+                           t_start: float = 0.0, t_end: float | None = None, min_dt: float = 0.005,
+                           map_camera_txt: str | Path = WP1_DIR / "map_camera.txt") -> dict[str, float]:
     """
     Undistorts all frames of an EDS sequence into out_dir/undistorted and copies one every `stride` frames,
     inside [t_start, t_end] seconds after the first GT time, into out_dir/images/query_frames.
@@ -172,8 +176,8 @@ def select_sequence_frames(seq: str, out_dir: str | Path, stride: int = 10, offs
     """
     out_dir = Path(out_dir)
     undistort_dataset(src_dir=DATA_ROOT / seq / "images", dst_dir=out_dir)
-    if (out_dir / "map_camera.txt").read_text() != (WP1_DIR / "map_camera.txt").read_text():
-        raise ValueError("the undistorted camera differs from the map camera in outputs/wp1/map_camera.txt")
+    if (out_dir / "map_camera.txt").read_text() != Path(map_camera_txt).read_text():
+        raise ValueError(f"the undistorted camera differs from the map camera in {map_camera_txt}")
 
     times = load_frame_times(seq)
     gt_times = load_groundtruth(seq)["t"]
@@ -214,7 +218,7 @@ def run_baseline_sequence(
     map_dir, out_dir = Path(map_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    times = select_sequence_frames(seq, out_dir, stride, offset, t_start, t_end)
+    times = select_sequence_frames(seq, out_dir, stride, offset, t_start, t_end, map_camera_txt=map_dir / "map_camera.txt")
     images_dir = out_dir / "images"
     names = query_frame_names(images_dir)
 
@@ -236,9 +240,12 @@ def run_baseline(
     sfm_dir: str | Path = WP1_DIR / "sfm_aligned",
     out_dir: str | Path = WP4_DIR,
     num_matched: int = 10,
+    seq: str = "01_peanuts_light",
+    camera: str = "cam0",
 ):
     """
-    All the steps in order; every file goes to out_dir (outputs/wp4).
+    All the steps in order; every file goes to out_dir (outputs/wp4). seq = the sequence of the map (for its GT),
+    camera = camera of the map images ("cam0" RGB frames, "cam1" E2VID images).
     """
     map_dir, out_dir = Path(map_dir), Path(out_dir)# it gets the paths
     out_dir.mkdir(parents=True, exist_ok=True)# makes the folder for the output 
@@ -259,7 +266,7 @@ def run_baseline(
 
     results = localize(sfm_dir, queries, pairs, query_local, matches, out_dir / "results_query_frames.txt")#PnP + RANSAC on the aligned map, writing the 183 poses (world→camera) plus the logs.
 
-    return evaluate(results, out_dir / "summary_query_frames.txt", out_dir / "errors_query_frames.png")#Compares the poses with the cam0 GT, writes the summary and the plot, and returns the per-query table
+    return evaluate(results, out_dir / "summary_query_frames.txt", out_dir / "errors_query_frames.png", seq=seq, camera=camera)#Compares the poses with the cam0 GT, writes the summary and the plot, and returns the per-query table
 
 
 if __name__ == "__main__":
