@@ -1,0 +1,16 @@
+experiment:
+  name: P_pose_prior
+  kind: pose_prior                          # not a WP2 sweep: re-localizes an existing run (no new E2VID images)
+  question: WP4 idea - does retrieval from the previous pose beat NetVLAD (accuracy, robustness, NetVLAD calls)?
+  sequences: [01_peanuts_light]             # proof of concept; add 00_peanuts_dark, 08_peanuts_running if it helps
+  source: A_window_size/window_size=107520  # run reused, per sequence: outputs/wp2/experiments/<this>/ (run A first)
+
+pose_prior:                                 # settings of vamr.wp4.pose_prior_retrieval.localize_with_pose_prior
+  k: 10                                     # map frames matched per query (as NetVLAD's top 10 in localize_e2vid.py)
+  max_gap_s: 0.5                            # use the previous pose only if it is at most this old (else NetVLAD)
+  max_angle_deg: 30.0                       # map frames must look within this angle of the previous viewing direction
+  min_inliers: 20                           # a pose counts (and is used as the next prior) from this many inliers
+
+sweep:
+  parameter: pose_prior.k
+  values: [5, 10]
