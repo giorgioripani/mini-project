@@ -70,6 +70,7 @@ settings that were tuned on them.
 | `C_enhancement_dark` | enhancement → **none**, clahe, hist_eq | 00 (dark) | does contrast enhancement help in a dark scene? |
 | `D_bilateral` | bilateral filter σ → 0, 0.5, **1.0**, 2.0 | tuning (3) | does the filter help localization too, and which strength? |
 | `E_memory` | fresh memory fed only the last 0.05 / 0.2 / 1.0 s before each query (vs continuous) | tuning (3) | does a bounded memory avoid carry-over over a long sequence? |
+| `P_pose_prior` (WP4) | retrieval from the previous pose instead of NetVLAD; frames per query k → 5, 10 | 01 (proof of concept) | does it beat NetVLAD, and how often is NetVLAD still needed? |
 | `V_validation` | two variants: **default** (30 000 events, no filter) vs **best** (`base.yaml`) | test (3) | do the chosen settings also win on new scenes? |
 
 Bold = the reference setting (`base.yaml`). Every experiment keeps all other `base.yaml` settings, including the
@@ -96,6 +97,22 @@ parameters).
 **E, memory length.** E2VID's memory normally runs over the whole sequence and may carry blur from slow phases and
 dots forward. Here every query gets a fresh memory fed only the last 0.05 / 0.2 / 1.0 s. Queries every 0.5 s (every
 5th of A's query times) keep the cost down. Reference: A's `window_size=107520` run (continuous memory, same settings).
+
+**P, pose-prior retrieval (WP4 idea).** Queries are 0.1 s apart, so the camera is close to where it was. For each
+query in time order: if the previous one was localized (≥ 20 inliers, at most 0.5 s ago), match against the k map
+frames nearest to that pose (looking within 30° of its direction); otherwise fall back to NetVLAD. Matching and PnP
+are the team's ("ours" in `localize_e2vid.py`), so only the retrieval differs. It **reuses A's `window_size=107520`
+run** of the same sequence (run A there first): no new E2VID images, only matching and PnP. The table has a
+`netvlad` row (the run's own results) next to the k values, plus:
+- *retrieval hit rate*: share of queries where a chosen map frame really sees the query's scene (judged with the
+  ground truth, evaluation only), next to NetVLAD's for the same k: tells whether NetVLAD's mistakes cause failures;
+- *share of queries that needed NetVLAD*: the speed argument (NetVLAD has to run on those query images only) and
+  the robustness one (each fallback follows a failure). Wall time is not a fair speed measure here: LightGlue is
+  reloaded for every query.
+
+Proof of concept on `01_peanuts_light`; if it helps, add `00_peanuts_dark` and `08_peanuts_running` to its
+`sequences:` list (or pass them to `run_experiment_file`), then compare on the test set. Code:
+`src/vamr/wp4/pose_prior_retrieval.py`; settings (k, maximum gap, angle, inliers) in `P_pose_prior.yaml`.
 
 **V, validation on new scenes.** No sweep: two full runs per test sequence, the old default and the best settings.
 Run it last, after `base.yaml` has been updated with the winners: then "best" is simply `base.yaml`.
@@ -127,11 +144,12 @@ Write the decision and its reason in one or two sentences under the experiment's
    value clearly won on all three sequences (or lost on none), so the next experiment starts from the better setting.
    This tunes one parameter at a time and ignores interactions (e.g. the best filter strength depending on N):
    mention it in the report.
-3. **Validation:** V on the test set with the final `base.yaml`.
-4. **Deliverables:** the figures in `results/`, one per experiment; per-run error-over-time plots in `outputs/`. The
+3. **WP4 proof of concept:** P on `01_peanuts_light` as soon as A has run there (minutes: no E2VID).
+4. **Validation:** V on the test set with the final `base.yaml`.
+5. **Deliverables:** the figures in `results/`, one per experiment; per-run error-over-time plots in `outputs/`. The
    summary table (real-frame baseline / default E2VID / best settings / WP3 per sequence) is made with the group once
    all maps exist.
-5. **Failure cases:** from the per-query errors of the reference runs: where recall drops, at what speed and event rate.
+6. **Failure cases:** from the per-query errors of the reference runs: where recall drops, at what speed and event rate.
 
 ## Checklist
 
@@ -155,6 +173,8 @@ Tick a box (and add your name) when the sequence's results table is committed in
   - [ ] 08_peanuts_running
 - **C_enhancement_dark**
   - [ ] 00_peanuts_dark
+- **P_pose_prior (WP4, after A on the same sequence)**
+  - [ ] 01_peanuts_light (proof of concept)
 - **V_validation (after updating base.yaml)**
   - [ ] 02_rocket_earth_light
   - [ ] 03_rocket_earth_dark

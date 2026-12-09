@@ -105,6 +105,9 @@ def run_experiment_file(name: str | Path, sequences: list[str] | None = None, t_
         if variants:
             run_variants(cfg, exp["name"], variants, dry_run)
             continue
+        if exp.get("kind") == "pose_prior":
+            run_pose_prior(cfg, exp, dry_run)
+            continue
         s = cfg["sweep"]
         missing = missing_inputs(cfg)
         print(f"\n--- {sequence}: {s['parameter']} = {s['values']} | span {cfg['run']['t_start']}-{cfg['run']['t_end']} s"
@@ -156,6 +159,52 @@ def run_variants(cfg: dict, exp_name: str, variants: dict, dry_run: bool) -> Non
     pd.DataFrame(rows).to_csv(RESULTS_DIR / f"{exp_name}__{sequence}.csv", index=False)
 
 
+def run_pose_prior(cfg: dict, exp: dict, dry_run: bool) -> None:
+    """
+    WP4 pose-prior retrieval (experiments/P_pose_prior.yaml): reuses the run named by experiment.source (e.g.
+    A_window_size/window_size=107520, same sequence and span) and localizes its queries again with retrieval from the
+    previous pose, once per value of the swept setting. The run's own NetVLAD results ("ours" pipeline: same matching
+    and PnP) are the reference row. Results: outputs/wp2/experiments/P_pose_prior/<sequence>/<setting>=<value>/.
+    """
+    from vamr.wp4.pose_prior_retrieval import localize_with_pose_prior
+
+    src_exp, src_run = exp["source"].split("/")
+    seq_name, s = cfg["sweep"]["name"], cfg["sweep"]
+    run_dir = REPO_ROOT / OUTPUT_ROOT / src_exp / seq_name / src_run
+    reference = run_dir / f"{run_dir.name}_ours_per_query.csv"            # written by scripts/localize_e2vid.py
+    wp1 = REPO_ROOT / cfg["paths"]["wp1_map"]
+    print(f"\n--- {seq_name}: pose-prior retrieval, {s['parameter']} = {s['values']} | reuses {run_dir.relative_to(REPO_ROOT)}"
+          f" | map {cfg['paths']['wp1_map']}")
+    missing = [str(p.relative_to(REPO_ROOT)) for p in (reference, wp1 / "sfm_aligned", wp1 / "feats-superpoint-n4096-r1024.h5")
+               if not p.exists()]
+    if missing:
+        print(f"    skipped, missing (run {src_exp} on this sequence first):\n      " + "\n      ".join(missing))
+        return
+    if dry_run:
+        return
+
+    rows = [{"parameter": s["parameter"], "value": "netvlad", "run": str(run_dir.relative_to(REPO_ROOT)), "status": "ok",
+             **sweep.performance(reference), "netvlad_fraction": 1.0}]
+    settings = cfg["pose_prior"]
+    for value in s["values"]:
+        key = s["parameter"].split(".")[-1]
+        out_dir = REPO_ROOT / cfg["paths"]["sweep_root"] / seq_name / f"{key}={value}"
+        per_query, retrieval = out_dir / f"{out_dir.name}_per_query.csv", out_dir / "per_query_retrieval.csv"
+        row = {"parameter": s["parameter"], "value": value, "run": str(out_dir.relative_to(REPO_ROOT))}
+        try:
+            if not (per_query.exists() and retrieval.exists()):        # finished values are not recomputed
+                localize_with_pose_prior(run_dir, wp1, out_dir, **{**settings, key: value})
+            table = pd.read_csv(retrieval)
+            row.update(sweep.performance(per_query), status="ok", retrieval_hit_rate=table["retrieval_hit"].mean(),
+                       netvlad_hit_rate=table["netvlad_hit"].mean(), netvlad_fraction=(table["source"] == "netvlad").mean())
+        except Exception as error:
+            row["status"] = f"failed: {error}"
+            print(f"failed: {error}")
+        rows.append(row)
+    RESULTS_DIR.mkdir(exist_ok=True)
+    pd.DataFrame(rows).to_csv(RESULTS_DIR / f"{exp['name']}__{seq_name}.csv", index=False)
+
+
 def combined_results(name: str) -> pd.DataFrame:
     """All finished sequences of experiment `name`, from experiments/results/<name>__<sequence>.csv."""
     frames = []
@@ -175,6 +224,9 @@ SUMMARY_METRICS = {
     "recall_25cm_10deg": "recall < 25 cm and < 10 deg",
     "success_rate": "success rate (PnP found a pose)",
     "runtime_s": "runtime of the E2VID run [s]",
+    "retrieval_hit_rate": "retrieval hit rate (P: a chosen map frame sees the query's scene)",
+    "netvlad_hit_rate": "NetVLAD hit rate, same number of frames (P)",
+    "netvlad_fraction": "share of queries that needed NetVLAD (P)",
 }
 
 
