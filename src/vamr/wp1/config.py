@@ -41,6 +41,11 @@ def read_config(path: str | Path = DEFAULT_CONFIG) -> dict:
         cfg["map"]["name"] = default_name
     if cfg["map"]["device"] == "auto":
         cfg["map"]["device"] = "cuda" if torch.cuda.is_available() else "cpu"
+
+    cfg.setdefault("features", {})
+    cfg["features"].setdefault("local", "superpoint_aachen")
+    cfg["features"].setdefault("matcher", "superpoint+lightglue")
+    
     return cfg
 
 

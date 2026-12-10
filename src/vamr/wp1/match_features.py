@@ -53,11 +53,12 @@ def make_sfm_pairs(method: str, global_feats: str | Path, out_dir, top_k: int = 
 MATCHER_CONF = "superpoint+lightglue"
 
 
-def match_pairs(pairs_path: str | Path, local_feats: str | Path, out_dir: str | Path) -> Path:
+def match_pairs(pairs_path: str | Path, local_feats: str | Path, out_dir: str | Path, matcher_conf_name: str = MATCHER_CONF) -> Path:
+    """matcher_conf_name: {"NN-ratio", ""superpoint+lightglue}"""
 
     pairs_path, local_feats, out_dir = Path(pairs_path), Path(local_feats), Path(out_dir)
     
-    conf = match_features.confs[MATCHER_CONF]
+    conf = match_features.confs[matcher_conf_name]
     matches_path = out_dir / f"{conf['output']}_{pairs_path.stem}.h5"
 
     match_features.main(conf, pairs_path, features=local_feats, matches=matches_path, overwrite=False)

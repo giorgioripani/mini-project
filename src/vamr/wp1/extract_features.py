@@ -6,7 +6,8 @@ SUPERPOINT_CONF = "superpoint_aachen"
 NETVLAD_CONF = "netvlad"
 
 
-def extract_features_local_global(images_dir: str | Path, out_dir: str | Path) -> list[Path]:
+def extract_features_local_global(images_dir: str | Path, out_dir: str | Path, local_conf_name: str = SUPERPOINT_CONF) -> list[Path]:
+    """local_conf_name: {"sift", "superpoint_aachen"}"""
 
     images_dir, out_dir = Path(images_dir), Path(out_dir)
 
@@ -16,7 +17,7 @@ def extract_features_local_global(images_dir: str | Path, out_dir: str | Path) -
     if not image_list:
         raise FileNotFoundError(f"no images in {images_dir}")
 
-    local_conf = extract_features.confs[SUPERPOINT_CONF]
+    local_conf = extract_features.confs[local_conf_name]
     global_conf = extract_features.confs[NETVLAD_CONF]
 
     local_path = extract_features.main(

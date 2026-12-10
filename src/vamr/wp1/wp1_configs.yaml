@@ -1,10 +1,10 @@
 
 
 map:
-  sequence: 06_ziggy_and_fuzz    
+  sequence: 01_peanuts_light    
                                   # EDS sequence the map is built from (folder under `data/EDS/`)
                                   # options: 01_peanuts_light, 00_peanuts_dark, 06_ziggy_and_fuzz, 07_ziggy_and_fuzz_hdr, ...
-  name: null                      # name of this map = name of its folder: <output_root>/<name>/
+  name: 01_peanuts_light_sift     # name of this map = name of its folder: <output_root>/<name>/
                                   # null = same as sequence (e.g. outputs/wp1/01_peanuts_light/), or for an E2VID map
                                   # the name of e2vid_map.frames_dir
                                   # give a new name to build another map of the same sequence (e.g. 01_peanuts_light_blur0.9)
@@ -57,6 +57,10 @@ pairs:
                                   # sequential+retrieval = the window nearest neighbours in time + the top_k retrieved
   top_k: 20                       # integer >= 1: retrieved images per image (retrieval methods only)
   window: 5                       # integer >= 1: neighbours in time on each side (sequential+retrieval only)
+
+features:
+  local: superpoint_aachen                     # hloc config of the local features: superpoint_aachen | sift
+  matcher: superpoint+lightglue               # hloc config of the matcher: superpoint+lightglue (for superpoint) | NN-ratio (for sift)
 
 sfm:
   random_seed: 1                  # integer: COLMAP seed, fixed so the same settings give the same map
