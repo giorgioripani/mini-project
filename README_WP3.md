@@ -54,7 +54,7 @@ WP3:  events → voxel grid → EI-Nexus event extractor ─┐                 
 | Matches | Written in hloc's matches format (`README_roles.md`, section 3), with the pair name made by hloc's own `hloc.utils.parsers.names_to_pair(query, map_image)`, not by hand. `matches0[a]` = index **into WP1's map keypoints** of the map frame, or -1. |
 | RANSAC | Same seed for hloc (`localize_sfm`) and ours (`localize_from_hloc_files`), as in WP2, so the two must give identical poses. |
 | Imports | `import torch` before anything that imports `pycolmap` (macOS segfault), or set `OMP_NUM_THREADS=1` and `KMP_DUPLICATE_LIB_OK=TRUE`. EI-Nexus modules are imported **only** through `src/vamr/wp3/load_einexus.py` (it sets up `sys.path` and the SiLK stub, section 4.1). |
-| Environment | The team's `vamr` environment (`environment.yml` includes `omegaconf` and `rich` for WP3; existing environments: `conda env update -f environment.yml --prune`). Don't use EI-Nexus's `requirements.txt` (Linux/CUDA, PyTorch 2.2). Pass `device` explicitly everywhere (`run.device`: `auto` / `cpu` / `mps` / `cuda`); EI-Nexus's classes default to `"cuda"`. |
+| Environment | The team's `vamr` environment (`environment.yml` includes `omegaconf` and `rich` for WP3; existing environments: `conda env update -f environment.yml --prune`). Don't use EI-Nexus's `requirements.txt` (Linux/CUDA, PyTorch 2.2). Pass `device` explicitly everywhere (`run.device`: `auto` = cuda if available, else cpu / `cpu` / `mps` / `cuda`); EI-Nexus's classes default to `"cuda"`. |
 | Settings | All run settings in `src/vamr/wp3/wp3_configs.yaml`: one file = one run, the same pattern as `wp2_configs.yaml`, and every run writes `config_used.yaml`. |
 
 ---
@@ -93,13 +93,14 @@ Each component lists its files, inputs and outputs. The split into components is
 
 **The code.** https://github.com/ZhonghuaYi/EI-Nexus_official (GPL-3.0; checked at commit `292d8fd`, "update configs"). It is research code for training and benchmarking on MVSEC/EC, with no ready-made "match these events against this image" API, so we write a thin loader around its modules.
 
-```bash
-git clone https://github.com/ZhonghuaYi/EI-Nexus_official.git third_party/EI-Nexus
-mkdir -p third_party/EI-Nexus/ckpts && cd third_party/EI-Nexus/ckpts
-# release "v1.0.0" (tag "v1.0,0", hence %2C in the URL)
-curl -LO https://github.com/ZhonghuaYi/EI-Nexus_official/releases/download/v1.0%2C0/MVSEC_EI_SP_MNN_Stage1.pth
-curl -LO https://github.com/ZhonghuaYi/EI-Nexus_official/releases/download/v1.0%2C0/MVSEC_EI_SP_LG_ft_Stage2.pth
+**Setup, on any OS** (macOS, Linux, Windows; needs `git` and the `vamr` environment). From `mini-project/`:
+
 ```
+python scripts/setup_einexus.py
+python tests/test_wp3_load.py
+```
+
+The script is safe to re-run. It clones the code into `third_party/EI-Nexus` at commit `292d8fd` and downloads the two MVSEC SuperPoint checkpoints into `third_party/EI-Nexus/ckpts/`, from release v1.0.0 (tag `v1.0,0`, hence `%2C` in the URLs), checking each file's SHA-256. It also copies hloc's `superpoint_v1.pth` into `torch.hub`'s cache, so the first run needs no internet (see below). It is plain Python, with no `curl`, `wget` or bash, which Windows PowerShell does not have in the same form.
 
 **Released checkpoints** (release v1.0.0, 6 Dec 2024):
 
@@ -122,7 +123,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 | `core/modules/utils/descriptor_util.py`: `sparsify_low_resolution_descriptors(raw_descriptors, positions, image_size)` | the dense map + positions in EI's convention | the descriptors EI-Nexus would have sampled at those positions |
 | `core/modules/matchers/MNN.py` / `matchers/lightglue.py` (wrapped by `core/modules/Matchers.py`) | two feature dicts with `sparse_positions` (1, N, 3), `sparse_descriptors` (1, N, 256), `image_size` | `matches0` (indices into the second dict's keypoints, -1 = none), `matching_scores0`, … |
 
-**Loading the weights.** Mirror `core/modules/EIM.py`: the event extractor's state dict is every key of the checkpoint containing `event_extractor` with the 16-character prefix `event_extractor.` removed, and the matcher's is every key containing `matcher` with `matcher.` removed. LightGlue's own weight download is disabled in their code: the matcher weights come **only** from the stage-2 checkpoint. Always pass `device` (`cpu` / `mps` / `cuda`); their classes default to `"cuda"`, and their `test_*.py` scripts call `.cuda()`, so **don't run those scripts on a Mac**.
+**Loading the weights.** Mirror `core/modules/EIM.py`: the event extractor's state dict is every key of the checkpoint containing `event_extractor` with the 16-character prefix `event_extractor.` removed, and the matcher's is every key containing `matcher` with `matcher.` removed. LightGlue's own weight download is disabled in their code: the matcher weights come **only** from the stage-2 checkpoint. Always pass `device` (`cpu` / `mps` / `cuda`); their classes default to `"cuda"`, and their `test_*.py` scripts call `.cuda()`, so **don't run those scripts without an NVIDIA GPU**. `device: auto` means cuda if available, else cpu: it never picks Apple's `mps`, which gives the same poses as the CPU but makes a WP3 query ≈ 20× slower (notebook D9).
 
 **Dependencies and the SiLK import trap.** Their `requirements.txt` is a Linux/CUDA conda export (PyTorch 2.2) and can't be used with our `vamr` environment. For the SuperPoint path we only need **`omegaconf`** and **`rich`** on top of `vamr` (kornia, torchvision, h5py, opencv are already there). But `core/modules/__init__.py` imports `EIM`, and `Extractors.py` imports the **SiLK** extractor unconditionally, which pulls in `pytorch_lightning` and `scikit-image` at import time. Either install those too, or (preferred, nothing heavy) make `load_einexus.py` register a stub module for `core.modules.image_extractors.silk_extractor` in `sys.modules` before the first EI-Nexus import. Never edit files inside `third_party/EI-Nexus/`.
 
@@ -137,7 +138,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 
 `omegaconf` and `rich` are in `environment.yml` (under `pip:`). Any further dependency goes there too, only if it doesn't change the pinned `torch==2.4.1` / `torchvision==0.19.1`.
 
-**Done when:** in the `vamr` environment, on CPU or MPS, `load_einexus.py` builds the event extractor and LightGlue from the two MVSEC SuperPoint checkpoints with **no missing or unexpected keys**, and a random `(1, 16, 480, 640)` tensor with a full mask returns keypoints and 256-d descriptors.
+**Done when:** in the `vamr` environment, on CPU (and CUDA or MPS where available), `load_einexus.py` builds the event extractor and LightGlue from the two MVSEC SuperPoint checkpoints with **no missing or unexpected keys**, and a random `(1, 16, 480, 640)` tensor with a full mask returns keypoints and 256-d descriptors.
 
 ---
 

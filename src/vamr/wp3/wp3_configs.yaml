@@ -13,7 +13,8 @@ run:
   name: null                      # [planned] run folder outputs/wp3/runs/<name>/ (4.2)
   overwrite: false                # [planned]
   sequence: 01_peanuts_light      # [planned] EDS sequence under data/EDS/
-  device: auto                    # [active]  auto = cuda if available, else mps (Apple GPU) if available, else cpu
+  device: auto                    # [active]  auto = cuda if available, else cpu. mps (Apple GPU) only if set here:
+                                  #           same results as cpu but ~20x slower for WP3 (notebook D9)
   t_start: 0.0                    # [planned] seconds after the first ground-truth time, as in WP2
   t_end: 10.0                     # [planned]
 
