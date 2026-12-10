@@ -53,6 +53,13 @@ def test_lightglue_loads_and_runs():
     assert out["matches0"][0].shape[-1] == len(fe["sparse_positions"][0])
 
 
+def test_auto_device_never_picks_mps():
+    """auto = cuda if available, else cpu, on every OS; mps only when asked for (20x slower for WP3, D9)."""
+    from vamr.wp3.load_einexus import resolve_device
+    assert resolve_device("auto").type == ("cuda" if torch.cuda.is_available() else "cpu")
+    assert resolve_device("mps").type == "mps" and resolve_device("cpu").type == "cpu"
+
+
 @needs_einexus
 def test_silk_dependencies_not_imported():
     _run("mnn")

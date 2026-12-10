@@ -26,7 +26,7 @@ from vamr.evaluation import ground_truth, rotation_error_deg
 from vamr.pose import camera_center, estimate_pose, lift_matches_to_3d
 from vamr.wp3.conventions import einexus_to_hloc, hloc_to_einexus
 from vamr.wp3.load_einexus import (REPO_ROOT, einexus_modules, load_event_extractor, load_image_extractor,
-                                   load_matcher, load_representations)
+                                   load_matcher, load_representations, resolve_device)
 
 WP1 = REPO_ROOT / "outputs" / "wp1"
 OUT = REPO_ROOT / "outputs" / "wp3" / "prototype"
@@ -99,11 +99,12 @@ def match_one(matcher, fe: dict, fm: dict, device) -> np.ndarray:
 # The prototype run
 # ---------------------------------------------------------------------------------------------------------------------
 
-def setup(cfg: dict, seq: str = "01_peanuts_light", device: str = "cpu", t_range_s=(0.0, 2.1)) -> dict:
+def setup(cfg: dict, seq: str = "01_peanuts_light", device: str | None = None, t_range_s=(0.0, 2.1)) -> dict:
     """Everything a query needs, loaded once: map, map features, networks, camera, GT, events of t_range_s
     (seconds after the first GT time, with margin for the longest window). t_range_s=None: no events are
-    preloaded and every query reads its own window from events.h5 (for long spans: 10 s of events is ~2.5 GB)."""
-    device = torch.device(device)
+    preloaded and every query reads its own window from events.h5 (for long spans: 10 s of events is ~2.5 GB).
+    device None = run.device of the config (auto: cuda if available, else cpu)."""
+    device = resolve_device(cfg["run"]["device"] if device is None else str(device))
     t0_gt = load_groundtruth(seq)["t"][0]
     model = pycolmap.Reconstruction(str(WP1 / "sfm_aligned"))
     map_names = sorted(img.name for img in model.images.values())
@@ -179,7 +180,7 @@ def reprojection_error_gt(xyz: np.ndarray, uv: np.ndarray, R_gt: np.ndarray, t_g
 
 
 def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 0.05), out_dir: Path = OUT,
-                       top_k: int = 10, seq: str = "01_peanuts_light", device: str = "cpu", seed: int = 0) -> dict:
+                       top_k: int = 10, seq: str = "01_peanuts_light", device: str | None = None, seed: int = 0) -> dict:
     """WP3 on the query times of another run (e.g. a WP2 query_times.csv: same names, each window ending at that
     query's t_end), so WP2 and WP3 are compared on the same moments. Per window length, writes in out_dir:
         results_<w>ms.txt (+ _logs.pkl)   results format + inlier counts in hloc's log layout (vamr.evaluation reads both)
@@ -209,7 +210,7 @@ def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 
 
 
 def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: int = 10,
-        seq: str = "01_peanuts_light", device: str = "cpu", seed: int = 0) -> pd.DataFrame:
+        seq: str = "01_peanuts_light", device: str | None = None, seed: int = 0) -> pd.DataFrame:
     """All queries x windows -> outputs/wp3/prototype/prototype_<matcher>.csv (one row per query and window)."""
     query_offsets_s = np.arange(0.2, 2.01, 0.2) if query_offsets_s is None else np.asarray(query_offsets_s)
     ctx = setup(cfg, seq, device, t_range_s=(float(query_offsets_s.min()) - max(windows_s),

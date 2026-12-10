@@ -57,14 +57,15 @@ def einexus_path(cfg: dict, key: str) -> Path:
 
 
 def resolve_device(device: str = "auto") -> torch.device:
-    """auto = cuda if available, else mps (Apple GPU), else cpu. EI-Nexus's classes default to "cuda", so we
-    always pass the device explicitly."""
+    """auto = cuda if available, else cpu (as WP2). EI-Nexus's classes default to "cuda", so we always pass the
+    device explicitly.
+
+    Apple's GPU ("mps") is never chosen automatically, only when asked for: it gives the same poses as the CPU
+    but a whole WP3 query is ~20x slower (44-56 s vs 2-2.6 s, M-series Mac, torch 2.4.1). Matching against
+    every map frame is many tiny GPU calls, and one operator (aten::im2col) is not implemented on MPS at all,
+    so it falls back to the CPU (WP3_notebook.ipynb, D9)."""
     if device == "auto":
-        if torch.cuda.is_available():
-            return torch.device("cuda")
-        if torch.backends.mps.is_available():
-            return torch.device("mps")
-        return torch.device("cpu")
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return torch.device(device)
 
 
