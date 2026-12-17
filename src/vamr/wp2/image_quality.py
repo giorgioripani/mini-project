@@ -33,6 +33,7 @@ from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
 from vamr.wp2.event_windows import iter_windows, resolve_span
 from vamr.wp2.load_e2vid import load_e2vid_model, make_e2vid_options, new_reconstructor
 from vamr.wp2.make_queries import compute_event_voxel
+from vamr.maps import resolve_map
 from vamr.wp2.rectify import load_map_camera, rectification_from_config
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # mini-project/
@@ -123,7 +124,7 @@ def run_raw(base_cfg: dict, segment: dict, window_size: int, stride: int | None 
     out.mkdir(parents=True, exist_ok=True)
 
     cfg = raw_config(base_cfg, segment, window_size, stride, pre_roll)  # context runs: pre_roll must cover k windows
-    _, W, H = load_map_camera(REPO_ROOT / cfg["paths"]["map_camera"])
+    _, W, H = load_map_camera(resolve_map(cfg["paths"]["map"]).map_camera)
     device = cfg["run"]["device"]
     if model is None:
         model, _ = load_e2vid_model(cfg, REPO_ROOT / cfg["paths"]["e2vid_weights"])

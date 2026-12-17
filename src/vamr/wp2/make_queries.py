@@ -14,6 +14,7 @@ from vamr.wp2.rectify import load_map_camera, rectification_from_config
 from vamr.wp2.event_windows import iter_windows, resolve_span
 
 from vamr.eds_io import load_calib
+from vamr.maps import resolve_map
 
 # All necessary paths
 
@@ -128,7 +129,7 @@ def setup_run(configs: dict) -> dict:
     name_format, warm-up, ...) are read from configs directly where run() uses them.
     """
 
-    _, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
+    _, W, H = load_map_camera(resolve_map(configs["paths"]["map"]).map_camera)
 
     rectification = rectification_from_config(configs)  # {"map_x", "map_y", "valid"}
 
@@ -232,7 +233,7 @@ def finish_run(configs: dict, setup: dict, rows: list, query_names: list[str], s
         cam1 = load_calib(REPO_ROOT / configs["paths"]["calib"])["cam1"]
         fx, fy, cx, cy = cam1.K[0, 0], cam1.K[1, 1], cam1.K[0, 2] + 0.5, cam1.K[1, 2] + 0.5   # +0.5: COLMAP pixel convention
         camera_line = f"OPENCV {cam1.size[0]} {cam1.size[1]} {fx} {fy} {cx} {cy} " + " ".join(str(d) for d in cam1.D)
-    write_queries_list(query_names, run_dir, REPO_ROOT / configs["paths"]["map_camera"], camera_line)
+    write_queries_list(query_names, run_dir, resolve_map(configs["paths"]["map"]).map_camera, camera_line)
     write_e2vid_settings(configs, run_dir, setup["num_bins"], stats)
 
     print(f"run '{configs['run']['name']}': {stats['n_queries']} queries from {stats['n_windows']} windows "
@@ -301,7 +302,7 @@ def planned_query_times(configs: dict, t_start: float, t_end: float) -> list[flo
         n_queries = int(np.floor((t_end - t_start) / interval - 1e-9))  # strictly inside the span (no float round-off)
         return [t_start + k * interval for k in range(1, n_queries + 1)]
     if mode == "near_frames":
-        frames = pd.read_csv(REPO_ROOT / configs["paths"]["map_frames_csv"])
+        frames = pd.read_csv(resolve_map(configs["paths"]["map"], need=("map_frames",)).map_frames)
         frames = frames[frames["name"].str.startswith(configs["queries"]["near_frames_prefix"])]
         return sorted(t for t in frames["t"] if t_start < t <= t_end)
     if mode == "every_k":

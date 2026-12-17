@@ -8,9 +8,10 @@ Examples (from the repo root, in the vamr environment):
       --query-times outputs/wp2/runs/relocalization_0-10s/query_times.csv \
       --title "E2VID + hloc, 0-10 s" --out outputs/wp4/e2vid_hloc_0-10s
 
-  # Baseline: held-out real frames (times from map_frames.csv instead of query_times.csv)
+  # Baseline: held-out real frames of a map (times from map_frames.csv instead of query_times.csv)
   python scripts/evaluate_queries.py \
-      --results outputs/wp4/results_query_frames.txt --frames-csv outputs/wp1/map_frames.csv \
+      --results outputs/wp1/01_peanuts_light/baseline/results_query_frames.txt \
+      --frames-csv outputs/wp1/01_peanuts_light/map_frames.csv \
       --title "Baseline: held-out real frames" --out outputs/wp4/baseline
 
 Writes <out>_summary.txt, <out>_errors.png and <out>_per_query.csv.

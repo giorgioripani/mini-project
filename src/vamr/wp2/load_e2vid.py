@@ -12,6 +12,8 @@ from types import SimpleNamespace  # stands in for E2VID's argparse `options` ob
 import torch
 import yaml
 
+from vamr.maps import resolve_map
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Imports: E2VID (order matters, do not reorder this block)
 # ---------------------------------------------------------------------------------------------------------------------
@@ -59,7 +61,7 @@ def read_config(path: str | Path = DEFAULT_CONFIG) -> dict:
     Two "automatic" values are resolved here, so every later use reads a real value:
         - run.device "auto"           -> "cuda" if an NVIDIA GPU is available, else "cpu"
         - windowing.window_size null  -> N = width * height * num_events_per_pixel, with the image size read from
-                                         map_camera.txt (E2VID's own rule; 640 x 480 x 0.35 = 107 520 events)
+                                         map_camera.txt of the map paths.map (E2VID's own rule; 640 x 480 x 0.35 = 107 520 events)
     """
     with open(path) as file:
         configs = yaml.safe_load(file)
@@ -77,7 +79,7 @@ def resolve_automatic_values(configs: dict) -> dict:
 
     if configs["windowing"]["window_size"] is None:
         # map_camera.txt holds one line: "PINHOLE W H fx fy cx cy" -> the image size is the 2nd and 3rd word
-        _, width, height, *_ = (REPO_ROOT / configs["paths"]["map_camera"]).read_text().split()
+        _, width, height, *_ = resolve_map(configs["paths"]["map"]).map_camera.read_text().split()
         events_per_pixel = configs["windowing"]["num_events_per_pixel"]
         configs["windowing"]["window_size"] = int(round(int(width) * int(height) * events_per_pixel))
 

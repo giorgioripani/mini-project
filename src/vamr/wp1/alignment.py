@@ -19,9 +19,10 @@ from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
 
 from vamr.eds_io import PoseInterpolator, load_calib, load_groundtruth
+from vamr.maps import DEFAULT_MAP, map_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-WP1_DIR = REPO_ROOT / "outputs" / "wp1"
+WP1_DIR = map_dir(DEFAULT_MAP)
 
 
 class Sim3:
