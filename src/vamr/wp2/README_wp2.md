@@ -10,7 +10,7 @@ You need, inside `mini-project/`:
 | What | Where |
 |---|---|
 | EDS sequence + calibration (00_calib) | `data/EDS/01_peanuts_light/`, `data/EDS/calib.yaml` |
-| WP1 map camera + frame times | `outputs/wp1/map_camera.txt`, `outputs/wp1/map_frames.csv` |
+| WP1 map, chosen by name (`paths.map`) | `outputs/wp1/<map>/` with `map_camera.txt`, `map_frames.csv` (old layout: run `python scripts/migrate_maps.py --apply` once, from `mini-project/`) |
 | E2VID code + weights | `third_party/rpg_e2vid/` with `pretrained/E2VID_lightweight.pth.tar` |
 | Python environment | `conda activate vamr` |
 
@@ -29,7 +29,8 @@ better than rectifying the events (which left a hole pattern that E2VID's memory
 
 `queries_with_intrinsics.txt` is written with the right camera automatically. SuperPoint, NetVLAD and LightGlue do not
 use a camera model; only the pose step (hloc `localize_sfm`, `vamr.pose`) does, and both accept the OPENCV model.
-`scripts/localize_e2vid.py` picks the GT camera from the run's `config_used.yaml` (override with `--camera`).
+`scripts/localize_e2vid.py` picks the GT camera from the run's `config_used.yaml` and the map (override with `--camera`):
+cam1 if unrectified or the map is an E2VID map (cam1; then `events` only undistorts, no rotation), cam0 otherwise.
 
 ## How a run works
 
@@ -82,7 +83,8 @@ Every run records the exact settings it used in its `config_used.yaml` and `e2vi
 | `t_start`, `t_end` | seconds, or `null` | Span to process, in seconds **after the first ground-truth time**; `null` = start / end of the GT. Clamped to the GT. |
 
 ### `paths`: inputs and output location (relative to `mini-project/`)
-`calib` (Kalibr file), `map_camera` (WP1 camera), `map_frames_csv` (WP1 frame times), `e2vid_weights`,
+`calib` (Kalibr file), `map` (WP1 map by name = folder `outputs/wp1/<map>/`: its camera and frame times; recorded in
+the run's `config_used.yaml`, and localization uses it unless `localization.map` is set), `e2vid_weights`,
 `output_root` (default `outputs/wp2/runs`). Change only if files live elsewhere.
 
 ### `loading`
@@ -202,7 +204,7 @@ Open `run_experiment.ipynb` and run its three cells (setup, check of what is abo
 prints the sweep and its output folder: check it before starting.
 
 Requirements, in addition to "Before the first run": `pip install -e .` once in `mini-project/` (the localization
-script imports `vamr`), and the WP1 map in `outputs/wp1/`: `sfm_aligned/`, `feats-superpoint-n4096-r1024.h5` and
+script imports `vamr`), and the WP1 map in `outputs/wp1/<map>/` (the run's `paths.map`): `sfm_aligned/`, `feats-superpoint-n4096-r1024.h5` and
 `global-feats-netvlad.h5`.
 
 ### 3. Plot

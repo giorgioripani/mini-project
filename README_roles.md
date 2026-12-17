@@ -90,7 +90,7 @@ flowchart TB
 - EDS ordinary frames `data/EDS/<seq>/images/frame_%010d.png`, timestamps `images_timestamps.txt` (µs).
 - Frame camera intrinsics and distortion (`cam0` in `data/EDS/calib.yaml`).
 
-**Outputs** (in `outputs/wp1/`)
+**Outputs** (in `outputs/wp1/<map name>/`, one folder per map)
 
 | Output | Format |
 |---|---|
@@ -121,9 +121,9 @@ flowchart TB
 |---|---|
 | `src/vamr/eds_io.py` (**deliver first**, others need it) | `load_events(seq) -> {"x","y": float32, "t": float64 s, "p": ±1}`; `events_between(ev, t0, t1)`; `load_frame_times(seq) -> (F,) s`; `load_groundtruth(seq)`; `PoseInterpolator(...)(t) -> (R_world_cam (3,3), c (3,))`; `load_calib(path)` |
 | `src/vamr/wp1/alignment.py` | `align_model_to_gt(model, frame_time, gt) -> similarity transform`; uses camera centres **and** orientations |
-| `outputs/wp1/sfm_aligned/` | COLMAP map in metres, GT frame |
-| `outputs/wp1/alignment.txt` | scale, position residual (median/max, cm), rotation residual (median, deg) |
-| `outputs/wp4/results_query_frames.txt` + summary | baseline: held-out real frames localized with hloc, in the results format (`src/vamr/wp1/baseline.py`; summary in `summary_query_frames.txt`) |
+| `outputs/wp1/<map>/sfm_aligned/` | COLMAP map in metres, GT frame |
+| `outputs/wp1/<map>/alignment.txt` | scale, position residual (median/max, cm), rotation residual (median, deg) |
+| `outputs/wp1/<map>/baseline/results_query_frames.txt` + summary | baseline: held-out real frames localized with hloc, in the results format (`src/vamr/wp1/baseline.py`; summary in `summary_query_frames.txt`) |
 | Note in README | which camera the GT poses belong to, time units of each file |
 
 **Done when:** loaders agree with the raw files (units checked), alignment residuals are a few cm and well under 1°, and the baseline results exist.
@@ -160,7 +160,7 @@ flowchart TB
 **Your role.** You own the last steps: turning 2D–2D matches into 2D–3D pairs, computing the pose with PnP-RANSAC, and measuring how good the poses are. hloc can do the first two internally for WP2, but WP3 (EI-Nexus) gives matches outside hloc, so we need our own version. Your evaluation code produces the numbers and plots of the final report.
 
 **Inputs**
-- Map: `outputs/wp1/sfm_aligned/` (Person 2), as described in section 3.
+- Map: `outputs/wp1/<map>/sfm_aligned/` (Person 2), as described in section 3.
 - Query keypoints: `feats-superpoint-n4096-r1024.h5`. Matches: `matches-*.h5` and `pairs-*.txt` (section 3). Until integration, make your own test data, e.g. from hloc's demo dataset.
 - Camera: `map_camera.txt`.
 - Ground truth: `PoseInterpolator` (Person 2) and `query_times.csv` (Person 3).

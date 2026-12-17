@@ -15,6 +15,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from vamr.eds_io import load_calib
+from vamr.maps import resolve_map
 from vamr.wp1.undistortion import read_map_intrinsics
 
 REPO_ROOT = Path(__file__).resolve().parents[3]  # mini-project/
@@ -195,18 +196,23 @@ def rectification_from_config(configs: dict) -> dict[str, NDArray]:
     """
     Everything needed to rectify events, from the paths in wp2_configs.yaml: {"map_x", "map_y", "valid"}.
     Build once (notebook / run setup) and pass it on.
+    The map camera is the one of the map paths.map. RGB map (cam0): undistortion + rotation cam1 -> cam0 + projection
+    with map_camera.txt. E2VID map (cam1): its map camera is the undistorted event camera, so no rotation (identity),
+    only undistortion + projection with map_camera.txt.
     """
+    the_map = resolve_map(configs["paths"]["map"])
     #added by GR to not rectify
     if configs["rectification"]["where"] == "none":
-        _, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
+        _, W, H = load_map_camera(the_map.map_camera)
         pixel_y, pixel_x = np.mgrid[0:H, 0:W]
         return {"map_x": pixel_x.astype(np.float32), "map_y": pixel_y.astype(np.float32),
                 "valid": np.ones((H, W), dtype=bool)}
 
-    
+
     calib = load_calib(REPO_ROOT / configs["paths"]["calib"])
-    K_map, W, H = load_map_camera(REPO_ROOT / configs["paths"]["map_camera"])
+    K_map, W, H = load_map_camera(the_map.map_camera)
+    T_event_map = np.eye(4) if the_map.e2vid else calib["T_cam1_cam0"]
     map_x, map_y, valid = build_rectification_mapping(
-        calib["cam1"].K, calib["cam1"].D, K_map, calib["T_cam1_cam0"], W, H
+        calib["cam1"].K, calib["cam1"].D, K_map, T_event_map, W, H
     )
     return {"map_x": map_x, "map_y": map_y, "valid": valid}

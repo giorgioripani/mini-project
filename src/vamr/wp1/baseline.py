@@ -16,10 +16,11 @@ from hloc import extract_features, localize_sfm, match_features, pairs_from_retr
 from vamr.wp1.undistortion import undistort_dataset
 
 from vamr.eds_io import PoseInterpolator, frame_name, load_calib, load_frame_times, load_groundtruth
+from vamr.maps import DEFAULT_MAP, map_dir
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-WP1_DIR = REPO_ROOT / "outputs" / "wp1"
-WP4_DIR = REPO_ROOT / "outputs" / "wp4"
+WP1_DIR = map_dir(DEFAULT_MAP)
+WP4_DIR = WP1_DIR / "baseline"
 DATA_ROOT = REPO_ROOT / "data" / "EDS"
 
 LOCAL_CONF = extract_features.confs["superpoint_aachen"]
@@ -245,7 +246,7 @@ def run_baseline(
     relocalize: bool = False,
 ):
     """
-    All the steps in order; every file goes to out_dir (outputs/wp4). seq = the sequence of the map (for its GT),
+    All the steps in order; every file goes to out_dir (default: <map folder>/baseline/). seq = the sequence of the map (for its GT),
     camera = camera of the map images ("cam0" RGB frames, "cam1" E2VID images).
     relocalize = False: if out_dir already has results_query_frames.txt, the localization is skipped and only the
     evaluation is recomputed; True: everything is computed again.

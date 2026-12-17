@@ -26,8 +26,11 @@ run:
 
 paths:
   calib: data/EDS/calib.yaml                                      # [active] Kalibr file, 00_calib (cam0 frames, cam1 events)
-  map_camera: outputs/wp1/map_camera.txt                          # [active] PINHOLE W H fx fy cx cy (COLMAP convention, +0.5)
-  map_frames_csv: outputs/wp1/map_frames.csv                      # [active] name,t of map + held-out frames (query selection, validation)
+  map: 01_peanuts_light                                           # [active] WP1 map by name = its folder outputs/wp1/<map>/
+                                  #          (list: vamr.maps.list_maps()). Its map_camera.txt (PINHOLE W H fx fy cx cy,
+                                  #          COLMAP convention, +0.5) and map_frames.csv (name,t of map + held-out frames:
+                                  #          query selection, validation) are used. An E2VID map (cam1) is rectified
+                                  #          without the cam1 -> cam0 rotation. Recorded in the run's config_used.yaml
   e2vid_weights: third_party/rpg_e2vid/pretrained/E2VID_lightweight.pth.tar   # [active]
   output_root: outputs/wp2/runs                                   # [active] each run writes to <output_root>/<run.name>/
   sweep_root: outputs/wp2/sweeps                                  # [active] each sweep writes to <sweep_root>/<sweep.name>/<parameter>=<value>/
@@ -149,8 +152,16 @@ features:
 # Validation: E2VID queries matched against the real frame closest in time
 # ---------------------------------------------------------------------------------------------------------------------
 validation:
-  reference_prefix: map/          # map/ (features already in outputs/wp1) or query_frames/ (closer in time, needs features)
+  reference_prefix: map/          # map/ (features already in the map folder outputs/wp1/<map>/) or query_frames/ (closer in time, needs features)
   num_pairs: 10                   # how many query/frame pairs to match and plot
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Localization of a run (scripts/localize_e2vid.py, sweep, WP2 notebook localization cell)
+# ---------------------------------------------------------------------------------------------------------------------
+localization:
+  map: null                       # [active] null = the map recorded in the run's config_used.yaml (paths.map; old runs
+                                  #          without it: 01_peanuts_light). A map name = localize in that map instead
+                                  #          (stops if the run's queries are rectified into another map camera)
 
 # ---------------------------------------------------------------------------------------------------------------------
 # Sweep: run the pipeline once per value of ONE parameter, with localization + evaluation, to compare performance

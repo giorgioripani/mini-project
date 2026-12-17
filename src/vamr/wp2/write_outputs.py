@@ -2,6 +2,8 @@ import csv
 from pathlib import Path
 import yaml
 
+from vamr.maps import resolve_map
+
 def write_config_used(configs, run_dir, num_bins):
     """
     at the start of the run simply registers which settings are chosen, that way they are available even if the run fails.
@@ -9,6 +11,7 @@ def write_config_used(configs, run_dir, num_bins):
     # config_used.yaml: the config as it was really used
     used = dict(configs)  # copy, so the original isn't changed
     used["e2vid_num_bins"] = num_bins  # add what only the run knows
+    used["map_used"] = resolve_map(configs["paths"]["map"]).record()
     with open(run_dir / "config_used.yaml", "w") as f:
         yaml.safe_dump(used, f, sort_keys=False)  # sort_keys=False keeps the sections in the file's order
 
@@ -53,7 +56,8 @@ def write_e2vid_settings(configs, run_dir, num_bins, stats=None):
     """
 
     run, w, q = configs["run"], configs["windowing"], configs["queries"]
-    camera_line = (Path(__file__).resolve().parents[3] / configs["paths"]["map_camera"]).read_text().strip()
+    the_map = resolve_map(configs["paths"]["map"])
+    camera_line = the_map.camera_line()
 
     lines = [
         "# E2VID query generation settings (WP2)",
@@ -67,6 +71,7 @@ def write_e2vid_settings(configs, run_dir, num_bins, stats=None):
         "",
         "[inputs]",
         f"calibration:          {configs['paths']['calib']}",
+        f"map:                  {the_map.name} ({'E2VID map, cam1' if the_map.e2vid else 'RGB map, cam0'}, outputs/wp1/{the_map.name}/)",
         f"map camera:           {camera_line}",
         f"e2vid weights:        {configs['paths']['e2vid_weights']}",
         "",

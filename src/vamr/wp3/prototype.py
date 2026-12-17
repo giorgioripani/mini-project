@@ -10,7 +10,8 @@ Diagnostics per query (so a failure can be explained, README_WP3 section 5):
     match precision   share of 2D-3D pairs whose 3D point, projected with the GT pose, lands within 5 px of the
                       event keypoint (the pose step can only work if this is clearly above chance)
     nearest_in_topk   whether the map frame closest in time to the query is among the top-K frames
-Writes only to outputs/wp3/prototype/ (git-ignored).
+The map is paths.map of wp3_configs.yaml (folder outputs/wp1/<map>/, vamr.maps).
+Writes only to outputs/wp3/prototype/ and outputs/wp3/<map>/ (git-ignored); every output records the map it used.
 """
 import time
 from pathlib import Path
@@ -20,18 +21,39 @@ import h5py
 import numpy as np
 import pandas as pd
 import pycolmap
+import yaml
 
 from vamr.eds_io import load_calib, load_events, load_groundtruth
 from vamr.evaluation import ground_truth, rotation_error_deg
+from vamr.maps import Map, gt_camera, resolve_map
 from vamr.pose import camera_center, estimate_pose, lift_matches_to_3d
 from vamr.wp3.conventions import einexus_to_hloc, hloc_to_einexus
 from vamr.wp3.load_einexus import (REPO_ROOT, einexus_modules, load_event_extractor, load_image_extractor,
                                    load_matcher, load_representations, resolve_device)
 
-WP1 = REPO_ROOT / "outputs" / "wp1"
-OUT = REPO_ROOT / "outputs" / "wp3" / "prototype"
+WP3_ROOT = REPO_ROOT / "outputs" / "wp3"
+OUT = WP3_ROOT / "prototype"
+MAP_FEATURES_CACHE = "map_features_sp_wp1kp.pt"
 H, W = 480, 640
 PRECISION_PX = (5.0, 12.0)  # 12 px = PnP's inlier threshold; 5 px ~ the GT/map accuracy (0.5 deg ~ 5 px here)
+
+
+def wp1_map(cfg: dict) -> Map:
+    """The WP1 map of the config (paths.map), with the files WP3 reads."""
+    return resolve_map(cfg["paths"]["map"], need=("sfm_aligned", "map_frames", "local_feats", "images"))
+
+
+def map_features_cache(cfg: dict) -> Path:
+    """Cache of the option-A map features of the config's map: outputs/wp3/<map>/map_features_sp_wp1kp.pt."""
+    return WP3_ROOT / wp1_map(cfg).name / MAP_FEATURES_CACHE
+
+
+def write_config_used(path: Path, cfg: dict, the_map: Map, **settings) -> Path:
+    """Records the WP3 config, the map (name, camera) and the run settings of an output in a YAML file."""
+    record = {"map": the_map.record(), "settings": settings, "config": cfg}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(record, sort_keys=False, default_flow_style=None))
+    return path
 
 
 def cam1_camera() -> pycolmap.Camera:
@@ -46,9 +68,12 @@ def cam1_camera() -> pycolmap.Camera:
 # Map side (option A): WP1 keypoints, EI-Nexus descriptors
 # ---------------------------------------------------------------------------------------------------------------------
 
-def map_features_option_a(cfg: dict, names: list[str], device, cache: Path = OUT / "map_features_sp_wp1kp.pt") -> dict:
+def map_features_option_a(cfg: dict, names: list[str], device, cache: Path | None = None) -> dict:
     """{map name: {"positions" (N,3) EI convention, "descriptors" (N,256), "n": N}}; WP1's keypoints in WP1's
-    order, descriptors re-sampled with EI-Nexus's own function (validated in WP3_notebook E5). Cached."""
+    order, descriptors re-sampled with EI-Nexus's own function (validated in WP3_notebook E5). Cached once per map
+    (cache None = outputs/wp3/<paths.map>/map_features_sp_wp1kp.pt), re-read when it exists."""
+    the_map = wp1_map(cfg)
+    cache = WP3_ROOT / the_map.name / MAP_FEATURES_CACHE if cache is None else Path(cache)
     if cache.exists():
         feats = torch.load(cache, weights_only=True)
         if all(n in feats for n in names):
@@ -57,9 +82,9 @@ def map_features_option_a(cfg: dict, names: list[str], device, cache: Path = OUT
     sparsify = einexus_modules(cfg).sparsify_low_resolution_descriptors
     feats = {}
     import cv2
-    with h5py.File(WP1 / "feats-superpoint-n4096-r1024.h5", "r") as h5:
+    with h5py.File(the_map.local_feats, "r") as h5:
         for name in names:
-            img = cv2.imread(str(WP1 / "images" / name), cv2.IMREAD_GRAYSCALE)
+            img = cv2.imread(str(the_map.images / name), cv2.IMREAD_GRAYSCALE)
             with torch.no_grad():
                 raw = net(torch.from_numpy(img).float()[None, None].to(device))["raw_descriptors"]
             kp = h5[name]["keypoints"][()].astype(np.float64)
@@ -105,19 +130,20 @@ def setup(cfg: dict, seq: str = "01_peanuts_light", device: str | None = None, t
     preloaded and every query reads its own window from events.h5 (for long spans: 10 s of events is ~2.5 GB).
     device None = run.device of the config (auto: cuda if available, else cpu)."""
     device = resolve_device(cfg["run"]["device"] if device is None else str(device))
+    the_map = wp1_map(cfg)
     t0_gt = load_groundtruth(seq)["t"][0]
-    model = pycolmap.Reconstruction(str(WP1 / "sfm_aligned"))
+    model = pycolmap.Reconstruction(str(the_map.sfm_aligned))
     map_names = sorted(img.name for img in model.images.values())
-    frame_t = pd.read_csv(WP1 / "map_frames.csv").set_index("name")["t"]
+    frame_t = pd.read_csv(the_map.map_frames).set_index("name")["t"]
 
     t = time.time()
     map_feats = map_features_option_a(cfg, map_names, device)
-    print(f"map features: {len(map_names)} frames ({time.time() - t:.0f} s)", flush=True)
+    print(f"map {the_map.name}, features: {len(map_names)} frames ({time.time() - t:.0f} s)", flush=True)
     return {
-        "cfg": cfg, "seq": seq, "device": device, "t0_gt": t0_gt, "model": model, "map_names": map_names,
+        "cfg": cfg, "seq": seq, "device": device, "t0_gt": t0_gt, "map": the_map, "model": model, "map_names": map_names,
         "map_times": np.array([frame_t[n] for n in map_names]), "map_feats": map_feats,
         "ev_net": load_event_extractor(cfg, device), "matcher": load_matcher(cfg, device),
-        "cam": cam1_camera(), "gt": ground_truth(seq, "cam1"),
+        "cam": cam1_camera(), "gt": ground_truth(seq, gt_camera(False, the_map)),
         "events": None if t_range_s is None else load_events(seq, t0_gt + t_range_s[0] - 0.06, t0_gt + t_range_s[1]),
     }
 
@@ -185,12 +211,15 @@ def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 
     query's t_end), so WP2 and WP3 are compared on the same moments. Per window length, writes in out_dir:
         results_<w>ms.txt (+ _logs.pkl)   results format + inlier counts in hloc's log layout (vamr.evaluation reads both)
         diagnostics_<w>ms.csv             one row per query (prototype columns + name, t_end)
+        config_used.yaml                  the map (name, camera), the settings and the WP3 config
     Returns {window_ms: results path}."""
     from vamr.pose import write_inlier_logs, write_results
 
     qt = pd.read_csv(query_times_csv)
     ctx = setup(cfg, seq, device, t_range_s=None)
     out_dir.mkdir(parents=True, exist_ok=True)
+    write_config_used(out_dir / "config_used.yaml", cfg, ctx["map"], query_times=str(query_times_csv),
+                      windows_ms=[round(1000 * w) for w in windows_s], top_k=top_k, seq=seq, seed=seed)
     paths = {}
     for win in windows_s:
         poses, logs, rows = {}, {}, []
@@ -211,7 +240,8 @@ def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 
 
 def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: int = 10,
         seq: str = "01_peanuts_light", device: str | None = None, seed: int = 0) -> pd.DataFrame:
-    """All queries x windows -> outputs/wp3/prototype/prototype_<matcher>.csv (one row per query and window)."""
+    """All queries x windows -> outputs/wp3/prototype/prototype_<matcher>.csv (one row per query and window),
+    with the map and settings in prototype_<matcher>_config_used.yaml."""
     query_offsets_s = np.arange(0.2, 2.01, 0.2) if query_offsets_s is None else np.asarray(query_offsets_s)
     ctx = setup(cfg, seq, device, t_range_s=(float(query_offsets_s.min()) - max(windows_s),
                                              float(query_offsets_s.max()) + 0.001))
@@ -228,4 +258,7 @@ def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: i
     df = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUT / f"prototype_{cfg['matching']['matcher']}.csv", index=False)
+    write_config_used(OUT / f"prototype_{cfg['matching']['matcher']}_config_used.yaml", cfg, ctx["map"],
+                      windows_ms=[round(1000 * w) for w in windows_s], query_offsets_s=[float(o) for o in query_offsets_s],
+                      top_k=top_k, seq=seq, seed=seed)
     return df

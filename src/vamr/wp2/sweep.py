@@ -109,20 +109,23 @@ def sweep_step(configs: dict, run_dir: Path) -> Path:
     if not (run_dir / LOCAL_FEATURES).exists():
         extract_e2vid_features(run_dir)
     if not evaluation_csv.exists():
-        localize_and_evaluate(run_dir)
+        localize_and_evaluate(run_dir, (configs.get("localization") or {}).get("map"))
 
     return evaluation_csv
 
 
-def localize_and_evaluate(run_dir: Path) -> None:
+def localize_and_evaluate(run_dir: Path, map_name: str | None = None) -> None:
     """
     Runs the team's localization + evaluation (scripts/localize_e2vid.py) on one run folder. Pairs, matches,
-    poses and evaluation tables are written into the run folder itself. The GT camera follows the run's
-    config_used.yaml (cam1 for unrectified queries).
+    poses and evaluation tables are written into the run folder itself. The map is the one recorded in the run's
+    config_used.yaml (paths.map), unless map_name (localization.map) is given. The GT camera follows the run's
+    config_used.yaml and the map (cam1 for unrectified queries or an E2VID map).
     """
     used = yaml.safe_load((run_dir / "config_used.yaml").read_text())
     command = [sys.executable, str(LOCALIZE_SCRIPT), "--run", str(run_dir), "--eval-dir", str(run_dir),
                "--seq", used["run"]["sequence"]]
+    if map_name:
+        command += ["--map", map_name]
     subprocess.run(command, check=True, cwd=REPO_ROOT)
 
 

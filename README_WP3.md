@@ -167,7 +167,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 | Section | Keys |
 |---|---|
 | `run` | `name`, `overwrite`, `sequence`, `device` (`auto` / `cpu` / `mps` / `cuda`), `t_start`, `t_end` (seconds after the first GT time, as in WP2) |
-| `paths` | `calib`, `wp1_dir` (`outputs/wp1`), `einexus_dir` (`third_party/EI-Nexus`), `ckpt_stage1` (default `ckpts/MVSEC_EI_SP_MNN_Stage1.pth`), `ckpt_stage2` (default `ckpts/MVSEC_EI_SP_LG_ft_Stage2.pth`, only for LightGlue), `einexus_model_config` (default `configs/model/test/EI_SP_LG.yaml` / `EI_SP_MNN.yaml`), `map_features_dir` (`outputs/wp3/map_features`), `output_root` (`outputs/wp3/runs`) |
+| `paths` | `calib`, `map` (WP1 map by name, default `01_peanuts_light` = folder `outputs/wp1/<map>/`), `einexus_dir` (`third_party/EI-Nexus`), `ckpt_stage1` (default `ckpts/MVSEC_EI_SP_MNN_Stage1.pth`), `ckpt_stage2` (default `ckpts/MVSEC_EI_SP_LG_ft_Stage2.pth`, only for LightGlue), `einexus_model_config` (default `configs/model/test/EI_SP_LG.yaml` / `EI_SP_MNN.yaml`), `map_features_dir` (`outputs/wp3/map_features`), `output_root` (`outputs/wp3/runs`) |
 | `windowing` | `mode` (`fixed_duration` / `fixed_events`), `window_duration` (s), `window_size` (events) |
 | `representation` | `type` (`voxel_grid`; the paper also tests event stack and time surface, but the released checkpoints expect the voxel grid), `num_bins` (16, fixed by the checkpoint) |
 | `keypoints` | overrides of EI-Nexus's `event_extractor.vgg` config: `detection_top_k` (1024), `nms_radius` (4), `remove_borders` (4); plus `input_scale` (1.0, or < 1 to run the network at lower resolution) |
@@ -180,7 +180,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 
 ### 4.3 Matching events ↔ map frames (keeping WP1's keypoint indices)
 
-**The constraint again.** The matches file must index **WP1's map keypoints** (`outputs/wp1/feats-superpoint-n4096-r1024.h5`).
+**The constraint again.** The matches file must index **WP1's map keypoints** (`outputs/wp1/<map>/feats-superpoint-n4096-r1024.h5`).
 
 **What we checked (30 Nov).**
 
@@ -192,7 +192,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 
 **Option A (default, SuperPoint checkpoints): WP1 keypoints, EI-Nexus descriptors.** For every registered map frame, once:
 1. Read WP1's `keypoints` (and `scores`) for that frame, **in their stored order**.
-2. Run EI-Nexus's `SuperPointv1` on the same undistorted map image (`outputs/wp1/images/map/…`, 0–255) and take its `raw_descriptors`.
+2. Run EI-Nexus's `SuperPointv1` on the same undistorted map image (`outputs/wp1/<map>/images/map/…`, 0–255) and take its `raw_descriptors`.
 3. Sample them at WP1's keypoints with EI-Nexus's own `sparsify_low_resolution_descriptors`, after converting the positions with `conventions.hloc_to_einexus`.
 4. Write `outputs/wp3/map_features/feats-einexus-sp-wp1kp.h5`: the **same `keypoints` array as WP1** (copied, not recomputed) and the new `descriptors`.
 
@@ -204,7 +204,7 @@ The matcher then gets WP1's keypoints with descriptors exactly as EI-Nexus produ
 
 **Inputs**
 - `feats-einexus-event-n<k>.h5` (4.2).
-- WP1 (read-only): `outputs/wp1/feats-superpoint-n4096-r1024.h5`, `outputs/wp1/images/map/`, `outputs/wp1/sfm_aligned/` (to list the registered map frames).
+- WP1 (read-only): `outputs/wp1/<map>/feats-superpoint-n4096-r1024.h5`, `outputs/wp1/<map>/images/map/`, `outputs/wp1/<map>/sfm_aligned/` (to list the registered map frames).
 - EI-Nexus `SuperPointv1`, `sparsify_low_resolution_descriptors` and the matcher, through `load_einexus.py` (4.1).
 
 **Cost.** Exhaustive matching is (number of queries) × (registered map frames) pairs, e.g. 100 × 179 ≈ 18 000 for `01_peanuts_light`. MNN is cheap; LightGlue on CPU is not. Try a run with MNN, or `map_frames` set to every k-th frame, first.
@@ -232,7 +232,7 @@ The matcher then gets WP1's keypoints with descriptors exactly as EI-Nexus produ
 **Inputs**
 - From 4.2: `feats-einexus-event-n<k>.h5` (event keypoints, hloc convention), `queries_with_intrinsics.txt` (cam1 OPENCV), `query_times.csv`.
 - From 4.3: `pairs-events-top<K>.txt`, `matches-einexus-<matcher>.h5` (indices into WP1's map keypoints). The map-features file is **not** an input here: the pose step only needs WP1's 3D points.
-- WP1 (read-only): `outputs/wp1/sfm_aligned/`.
+- WP1 (read-only): `outputs/wp1/<map>/sfm_aligned/`.
 
 **Outputs**
 
@@ -266,10 +266,10 @@ flowchart TB
     X --> MF
     X --> M
     E[EDS events + cam1 calib] --> Q[4.2 event windows -> voxel grid -> EI-Nexus event keypoints]
-    W1[outputs/wp1: map keypoints h5 + map images, read-only] --> MF[4.3 map features, once per map: WP1 keypoints + EI-Nexus descriptors]
+    W1[outputs/wp1/map: map keypoints h5 + map images, read-only] --> MF[4.3 map features, once per map: WP1 keypoints + EI-Nexus descriptors]
     MF -->|feats-einexus-sp-wp1kp.h5| M[4.3 matching events <-> map frames]
     Q -->|feats-einexus-event.h5| M
-    W1S[outputs/wp1/sfm_aligned, read-only] --> P
+    W1S[outputs/wp1/map/sfm_aligned, read-only] --> P
     M -->|pairs-events-topK.txt + matches h5, indices into WP1 keypoints| P[4.4 localize_events.py: hloc A + vamr.pose B]
     Q -->|queries_with_intrinsics.txt cam1, query_times.csv| P
     P -->|results.txt, results_ours.txt| V[evaluate_results_file, GT cam1]
