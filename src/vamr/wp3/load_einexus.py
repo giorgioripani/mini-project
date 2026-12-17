@@ -99,11 +99,14 @@ def einexus_modules(cfg: dict) -> types.SimpleNamespace:
     _setup_imports(cfg)
     from core.modules.Extractors import EventKeypointsExtractor, ImageKeypointsExtractor
     from core.modules.Matchers import Matcher
+    from core.modules.matchers.MNN import find_nn, mutual_check
     from core.modules.utils.descriptor_util import sparsify_low_resolution_descriptors
     return types.SimpleNamespace(
         EventKeypointsExtractor=EventKeypointsExtractor,
         ImageKeypointsExtractor=ImageKeypointsExtractor,
         Matcher=Matcher,
+        find_nn=find_nn,
+        mutual_check=mutual_check,
         sparsify_low_resolution_descriptors=sparsify_low_resolution_descriptors,
     )
 

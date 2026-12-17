@@ -16,6 +16,9 @@ What it does (each step skips what is missing, never overwrites a non-empty targ
      -> outputs/wp1/01_peanuts_light/baseline/, and outputs/wp4/00_peanuts_dark/
      -> outputs/wp1/01_peanuts_light/baseline/00_peanuts_dark/ (everything else in outputs/wp4/ stays)
   4. the WP3 map-feature cache outputs/wp3/prototype/map_features_sp_wp1kp.pt -> outputs/wp3/01_peanuts_light/
+  5. the WP3 results on WP2 query times, outputs/wp3/prototype/same_queries_as/<wp2 run>/
+     -> outputs/wp3/01_peanuts_light/same_queries_as/<wp2 run>/, each with a config_used.yaml (map 01_peanuts_light)
+     if it has none
 """
 import argparse
 import shutil
@@ -37,6 +40,7 @@ BASELINE_FILES = (
 )
 BASELINE_FOLDERS = ("00_peanuts_dark",)
 WP3_CACHE = "map_features_sp_wp1kp.pt"
+WP3_RESULTS = "same_queries_as"
 MIGRATED_FLAG = "built_before_wp1_config"
 CONFIG_USED = f"""map:
   sequence: {OLD_MAP}
@@ -148,6 +152,35 @@ def migrate_wp3_cache(m: Migration, outputs: Path) -> None:
     m.move(source, target)
 
 
+def wp3_config_used(outputs: Path) -> str:
+    """config_used.yaml of WP3 results made before they were stored per map: map 01_peanuts_light."""
+    camera_txt = outputs / "wp1" / OLD_MAP / "map_camera.txt"
+    camera_line = camera_txt.read_text().strip() if camera_txt.is_file() else "null"
+    return f"""map:
+  name: {OLD_MAP}
+  camera: cam0
+  map_camera: {camera_line}
+note: written by scripts/migrate_maps.py. These WP3 results were computed with map {OLD_MAP} before WP3 results
+  were stored per map (they were in outputs/wp3/prototype/{WP3_RESULTS}/), so their exact settings are not recorded.
+"""
+
+
+def migrate_wp3_results(m: Migration, outputs: Path) -> None:
+    """Step 5: WP3 results on WP2 query times -> outputs/wp3/01_peanuts_light/same_queries_as/<wp2 run>/."""
+    source_root = outputs / "wp3" / "prototype" / WP3_RESULTS
+    target_root = outputs / "wp3" / OLD_MAP / WP3_RESULTS
+    print(f"\n5. WP3 results on WP2 query times, {m.rel(source_root)}/<wp2 run>/ -> {m.rel(target_root)}/<wp2 run>/")
+    runs = sorted(p for p in source_root.iterdir() if p.is_dir()) if source_root.is_dir() else []
+    if not runs:
+        m.say("done" if target_root.is_dir() else "skip", f"no run folders in {m.rel(source_root)}/")
+    for run in runs:
+        m.move(run, target_root / run.name)
+    moved = {target_root / run.name for run in runs}
+    existing = {p for p in target_root.iterdir() if p.is_dir()} if target_root.is_dir() else set()
+    for folder in sorted(moved | existing):
+        m.write(folder / "config_used.yaml", wp3_config_used(outputs))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="do the moves (default: dry run, only print them)")
@@ -168,6 +201,7 @@ def main() -> int:
     map_folder = migrate_old_map(m, outputs)
     migrate_baseline(m, outputs, map_folder)
     migrate_wp3_cache(m, outputs)
+    migrate_wp3_results(m, outputs)
 
     c = m.counts
     verb = "done" if args.apply else "to do"

@@ -172,7 +172,7 @@ The **SuperPoint image extractor** (`core/modules/image_extractors/superpoint_ex
 | `representation` | `type` (`voxel_grid`; the paper also tests event stack and time surface, but the released checkpoints expect the voxel grid), `num_bins` (16, fixed by the checkpoint) |
 | `keypoints` | overrides of EI-Nexus's `event_extractor.vgg` config: `detection_top_k` (1024), `nms_radius` (4), `remove_borders` (4); plus `input_scale` (1.0, or < 1 to run the network at lower resolution) |
 | `queries` | `mode` / `interval` / `max_queries`, the same meaning as WP2, so query times can match a WP2 run |
-| `matching` | `matcher` (`mnn` / `lightglue`), `map_frames` (`all`, or every k-th), `top_k_frames` (K), `map_keypoints` (`wp1` = option A, default / `einexus` = option B), `association_radius_px` (option B only), `max_map_keypoints` (null, or e.g. 1024 to keep WP1's best-scoring ones) |
+| `matching` | `matcher` (`mnn` / `lightglue`), `map_frames` (`all`, or an integer stride S: coarse-to-fine, every S-th frame, then the frames within S of the K best ones), `top_k_frames` (K), `map_keypoints` (`wp1` = option A, default / `einexus` = option B), `association_radius_px` (option B only), `max_map_keypoints` (null, or e.g. 1024 to keep WP1's best-scoring ones) |
 
 **Done when:** for a few windows, the event keypoints plotted on `images/query_events/` sit on scene structure (edges), not on noise, every keypoint lies within 1 px of a pixel with events (EI-Nexus dilates the mask by one pixel on purpose), and the file formats above are respected (keypoints converted with `conventions.einexus_to_hloc`). Use the **same query times as a WP2 run** (same `queries` settings) so WP2 and WP3 compare the same moments.
 
@@ -207,7 +207,7 @@ The matcher then gets WP1's keypoints with descriptors exactly as EI-Nexus produ
 - WP1 (read-only): `outputs/wp1/<map>/feats-superpoint-n4096-r1024.h5`, `outputs/wp1/<map>/images/map/`, `outputs/wp1/<map>/sfm_aligned/` (to list the registered map frames).
 - EI-Nexus `SuperPointv1`, `sparsify_low_resolution_descriptors` and the matcher, through `load_einexus.py` (4.1).
 
-**Cost.** Exhaustive matching is (number of queries) × (registered map frames) pairs, e.g. 100 × 179 ≈ 18 000 for `01_peanuts_light`. MNN is cheap; LightGlue on CPU is not. Try a run with MNN, or `map_frames` set to every k-th frame, first.
+**Cost.** Exhaustive matching is (number of queries) × (registered map frames) pairs, e.g. 100 × 179 ≈ 18 000 for `01_peanuts_light`. MNN is cheap; LightGlue on CPU is not. Try a run with MNN, or `map_frames` set to every k-th frame, first. The prototype (`src/vamr/wp3/prototype.py`) keeps the map features on the device and runs MNN batched over the map frames with exactly EI-Nexus's matches: about 1 s per query and window on a GPU, all 373 frames of `01_peanuts_light`. Its runs on a WP2 run's query times (`src/vamr/wp3/WP3_run.ipynb`) are saved after every query in `outputs/wp3/<map>/same_queries_as/<wp2_run>/` and resume where they stopped.
 
 **Outputs**
 
