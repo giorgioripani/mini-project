@@ -18,6 +18,7 @@ Conventions (README_roles.md):
 """
 from __future__ import annotations
 
+import pathlib
 import pickle
 from pathlib import Path
 from typing import Callable
@@ -71,14 +72,32 @@ def load_frame_times_csv(path: str | Path, prefix: str = "query_frames/") -> dic
     return {str(name).split("/")[-1]: float(t) for name, t in zip(df["name"], df["t"])}
 
 
+class _PortableUnpickler(pickle.Unpickler):
+    """Unpickler that loads pathlib paths pickled on any OS: WindowsPath -> PureWindowsPath, PosixPath ->
+    PurePosixPath, Path -> PurePath (a concrete path of the other OS cannot be created here)."""
+
+    PURE = {"WindowsPath": pathlib.PureWindowsPath, "PosixPath": pathlib.PurePosixPath, "Path": pathlib.PurePath}
+
+    def find_class(self, module: str, name: str):
+        if module.split(".")[0] == "pathlib" and name in self.PURE:
+            return self.PURE[name]
+        return super().find_class(module, name)
+
+
+def load_pickle(path: str | Path):
+    """pickle.load that works on Windows, macOS and Linux for files made on any of them: pathlib paths inside
+    (e.g. in hloc's _logs.pkl) come back as pure paths (_PortableUnpickler); everything else as pickle.load."""
+    with open(path, "rb") as f:
+        return _PortableUnpickler(f).load()
+
+
 def load_hloc_num_inliers(logs_path: str | Path) -> dict[str, int]:
     """Number of PnP inliers per query from hloc's `<results>_logs.pkl`; 0 if PnP failed.
 
     Needed because hloc's results file also contains FAILED queries: for those it writes the pose
     of the closest retrieved map frame instead. Only the logs (`PnP_ret is None`) reveal them.
     """
-    with open(logs_path, "rb") as f:
-        logs = pickle.load(f)
+    logs = load_pickle(logs_path)
 
     num_inliers = {}
     for qname, log in logs["loc"].items():

@@ -33,7 +33,7 @@ import pycolmap
 import yaml
 
 from vamr.eds_io import load_calib, load_events, load_groundtruth
-from vamr.evaluation import ground_truth, rotation_error_deg
+from vamr.evaluation import ground_truth, load_pickle, rotation_error_deg
 from vamr.maps import Map, gt_camera, resolve_map
 from vamr.pose import camera_center, estimate_pose, lift_matches_to_3d
 from vamr.wp3.conventions import einexus_to_hloc, hloc_to_einexus
@@ -388,8 +388,7 @@ def load_partial(out_dir: Path, window_ms: int, settings: dict) -> dict:
     path, _ = partial_paths(out_dir, window_ms)
     if not path.is_file():
         return state
-    with open(path, "rb") as f:
-        saved = pickle.load(f)
+    saved = load_pickle(path)
     if saved.get("settings") != settings:
         old = saved.get("settings") or {}
         changed = sorted(k for k in set(old) | set(settings) if old.get(k) != settings.get(k))

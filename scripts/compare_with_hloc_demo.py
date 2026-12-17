@@ -10,7 +10,6 @@ Run from anywhere:  python scripts/compare_with_hloc_demo.py   (add --rerun to r
 Outputs: outputs/demo_sacre_coeur/
 """
 import argparse
-import pickle
 import shutil
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from hloc import (extract_features, localize_sfm, match_features, pairs_from_exh
                   pairs_from_retrieval, reconstruction)
 from hloc.utils.io import get_keypoints
 
-from vamr.evaluation import read_results, rotation_error_deg
+from vamr.evaluation import load_pickle, read_results, rotation_error_deg
 from vamr.pose import (camera_center, localize_from_hloc_files, read_queries_with_intrinsics,
                        write_results)
 
@@ -100,8 +99,7 @@ def main():
     localize_sfm.main(model, p["queries"], p["loc_pairs"], p["features"], p["loc_matches"],
                       p["results_hloc"],
                       config={"estimation": {"ransac": {"max_error": 12, "random_seed": seed}}})
-    with open(f"{p['results_hloc']}_logs.pkl", "rb") as f:
-        hloc_logs = pickle.load(f)["loc"]
+    hloc_logs = load_pickle(f"{p['results_hloc']}_logs.pkl")["loc"]
 
     # B: ours, from the same files
     queries = read_queries_with_intrinsics(p["queries"])
