@@ -12,7 +12,8 @@
 run:
   name: null                      # [planned] run folder outputs/wp3/runs/<name>/ (4.2)
   overwrite: false                # [planned]
-  sequence: 01_peanuts_light      # [planned] EDS sequence under data/EDS/
+  sequence: 01_peanuts_light      # [active]  EDS sequence under data/EDS/ (prototype.setup / run; on a WP2 run's query
+                                  #           times the WP2 run's sequence is used)
   device: auto                    # [active]  auto = cuda if available, else cpu. mps (Apple GPU) only if set here:
                                   #           same results as cpu but ~20x slower for WP3 (notebook D9)
   t_start: 0.0                    # [planned] seconds after the first ground-truth time, as in WP2
@@ -40,8 +41,9 @@ keypoints:
 
 matching:
   matcher: mnn                    # [active] mnn (stage-1 checkpoint) / lightglue (stage-2 checkpoint, its own event extractor)
-  map_frames: all                 # [planned] (4.3)
-  top_k_frames: 10                # [planned] (4.3)
+  map_frames: all                 # [active] all = match every registered map frame (default) / S (integer) = coarse-to-fine:
+                                  #          every S-th frame, then the frames within S of the top_k_frames best ones (4.3)
+  top_k_frames: 10                # [active] K: map frames with the most matches whose 2D-3D pairs go to the pose (4.3)
   map_keypoints: wp1              # [planned] wp1 = option A (WP1 keypoints + EI-Nexus descriptors) / einexus = option B
   max_map_keypoints: null         # [planned] e.g. 1024 to keep WP1's best-scoring keypoints (4.3)
 
@@ -51,6 +53,9 @@ compare:
                                   #          Must have WP2 localization results (localization/results_e2vid.txt or
                                   #          results_ours.txt / results.txt). The notebook lists the runs on this PC.
                                   #          WP3 uses paths.map, WP2 the map its run was localized in (recorded in the run)
-  wp3_windows_ms: [20]        # [active] event windows for WP3. Missing results are computed on the run's query times
-                                  #          (outputs/wp3/prototype/same_queries_as/<wp2_run>/), ~3 s per query and window on CPU
+  wp3_windows_ms: [20, 50]        # [active] event windows for WP3. Missing results are computed on the run's query times
+                                  #          (outputs/wp3/<map>/same_queries_as/<wp2_run>/, resumable), ~1 s per query and window on GPU
   with_baseline: true             # [active] also show the baseline of paths.map (outputs/wp1/<map>/baseline/results_query_frames.txt), if it exists
+  example_queries: [first, worst] # [active] queries shown as keypoint / match figures (WP3_run.ipynb), per window: first,
+                                  #          worst (largest position error), best, or a query index; [] = no figures.
+                                  #          Saved in outputs/wp3/<map>/same_queries_as/<wp2_run>/figures/
