@@ -42,3 +42,13 @@ matching:
   top_k_frames: 10                # [planned] (4.3)
   map_keypoints: wp1              # [planned] wp1 = option A (WP1 keypoints + EI-Nexus descriptors) / einexus = option B
   max_map_keypoints: null         # [planned] e.g. 1024 to keep WP1's best-scoring keypoints (4.3)
+
+# Comparison WP2 vs WP3 in WP3_notebook.ipynb (section C1-C3), read when the notebook runs the comparison cell.
+compare:
+  wp2_run: relocalization_0-10s_30000_norectification   # [active] WP2 run folder under outputs/wp2/runs/ to compare with.
+                                  #          Must have WP2 localization results (localization/results_e2vid.txt or
+                                  #          results_ours.txt / results.txt). The notebook lists the runs on this PC.
+                                  #          WP2 and WP3 use the map in outputs/wp1/ (01_peanuts_light): pick a peanuts run
+  wp3_windows_ms: [20, 50]        # [active] event windows for WP3. Missing results are computed on the run's query times
+                                  #          (outputs/wp3/prototype/same_queries_as/<wp2_run>/), ~3 s per query and window on CPU
+  with_baseline: true             # [active] also show the real-frame baseline (outputs/wp4/results_query_frames.txt), if it exists
