@@ -1,0 +1,15 @@
+experiment:
+  name: E_memory
+  question: Does a bounded memory beat E2VID's continuous memory over a whole sequence (carry-over of blur and artefacts)?
+  sequences: [01_peanuts_light, 00_peanuts_dark, 08_peanuts_running]   # tuning set (README: tuning and test set)
+
+reconstruction:
+  mode: per_query                           # a FRESH memory for every query, fed only warmup.pre_roll seconds before it
+
+queries:
+  interval: 0.5                             # every 5th query time of A (same grid): per_query costs pre_roll seconds of
+                                            # E2VID per query, so fewer queries keep the cost close to one continuous run
+
+sweep:
+  parameter: warmup.pre_roll                # memory length in seconds (per_query mode: must be > 0)
+  values: [0.05, 0.2, 1.0]                  # the continuous reference is A's window_size=107520 run (same settings)

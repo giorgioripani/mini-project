@@ -126,6 +126,8 @@ def localize_and_evaluate(run_dir: Path, map_name: str | None = None) -> None:
                "--seq", used["run"]["sequence"]]
     if map_name:
         command += ["--map", map_name]
+    elif used["paths"].get("wp1_map"):                          # map of this sequence (experiments: outputs/wp1/<sequence>/)
+        command += ["--map", Path(used["paths"]["wp1_map"]).name]
     subprocess.run(command, check=True, cwd=REPO_ROOT)
 
 
