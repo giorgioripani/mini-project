@@ -1,0 +1,41 @@
+# =====================================================================================================================
+# Shared base of every WP2 experiment (A-E). Merged OVER src/vamr/wp2/wp2_configs.yaml; each experiment file is then
+# merged over this one. Only what differs from wp2_configs.yaml is listed here.
+#
+# These are the best settings found so far (image quality test, 8 Dec 2026, 01_peanuts_light): every experiment changes
+# ONE of them and keeps the rest, so the results can be compared with each other.
+# After each sweep, update the winning value here (README: Order), so the next experiment starts from it.
+# =====================================================================================================================
+
+run:
+  t_start: null                   # whole sequence (seconds after the first GT time; null = start / end of the GT).
+  t_end: null                     # For a quick test pass t_start / t_end to run_experiment_file instead of editing here.
+  overwrite: false
+
+rectification:
+  where: none                     # raw event-camera images (best so far); evaluated against the cam1 ground truth
+
+windowing:
+  mode: fixed_events
+  window_size: 107520             # E2VID's training density (0.35 events per pixel): best in the image quality test
+  stride: null
+
+e2vid:
+  unsharp_mask_amount: 0.3
+  auto_hdr: true
+  bilateral_filter_sigma: 1.0     # edge-preserving denoising: +45 % inliers in the image quality test
+
+warmup:
+  num_windows: 20
+  pre_roll: 1.0                   # 1 s of events before the span warms up E2VID's memory
+
+reconstruction:
+  mode: continuous
+
+queries:
+  mode: fixed_interval
+  interval: 0.1                   # one query every 0.1 s (~10 per second of sequence), same times for every setting
+  max_queries: null
+
+enhancement:
+  method: none

@@ -123,6 +123,8 @@ def localize_and_evaluate(run_dir: Path) -> None:
     used = yaml.safe_load((run_dir / "config_used.yaml").read_text())
     command = [sys.executable, str(LOCALIZE_SCRIPT), "--run", str(run_dir), "--eval-dir", str(run_dir),
                "--seq", used["run"]["sequence"]]
+    if used["paths"].get("wp1_map"):                          # map of this sequence (experiments: outputs/wp1/<sequence>/)
+        command += ["--wp1", str(REPO_ROOT / used["paths"]["wp1_map"])]
     subprocess.run(command, check=True, cwd=REPO_ROOT)
 
 
