@@ -1,0 +1,4 @@
+parameter,value,run,num_queries,success_rate,median_pos_err_cm,median_rot_err_deg,recall_5cm_2deg,recall_10cm_5deg,recall_25cm_10deg,n_windows,n_queries,runtime_s,s_per_window,status
+warmup.pre_roll,0.05,pre_roll=0.05,25,1.0,1.7372641182639394,0.40196767100388037,1.0,1.0,1.0,227.0,25.0,16.0,0.07,ok
+warmup.pre_roll,0.2,pre_roll=0.2,25,1.0,1.6004714151020167,0.43121634565660094,1.0,1.0,1.0,827.0,25.0,37.2,0.045,ok
+warmup.pre_roll,1.0,pre_roll=1.0,25,1.0,1.6340362122849061,0.4599701856761593,1.0,1.0,1.0,4287.0,25.0,166.0,0.039,ok
