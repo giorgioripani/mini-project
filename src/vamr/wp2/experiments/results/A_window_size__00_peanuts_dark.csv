@@ -1,0 +1,5 @@
+parameter,value,run,num_queries,success_rate,median_pos_err_cm,median_rot_err_deg,recall_5cm_2deg,recall_10cm_5deg,recall_25cm_10deg,n_windows,n_queries,runtime_s,s_per_window,status
+windowing.window_size,30000,window_size=30000,129,1.0,1.5708945916453838,0.4335578594858262,1.0,1.0,1.0,7660.0,129.0,225.7,0.029,ok
+windowing.window_size,60000,window_size=60000,129,1.0,1.4611811362231073,0.43565109307973127,0.9922480620155039,0.9922480620155039,0.9922480620155039,3830.0,129.0,129.4,0.034,ok
+windowing.window_size,107520,window_size=107520,129,1.0,1.5362615556284362,0.41616793599961177,1.0,1.0,1.0,2137.0,129.0,93.0,0.044,ok
+windowing.window_size,200000,window_size=200000,128,1.0,1.5397004086983412,0.4271481705626666,1.0,1.0,1.0,1149.0,128.0,56.8,0.049,ok

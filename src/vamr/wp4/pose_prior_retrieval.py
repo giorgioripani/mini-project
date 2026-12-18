@@ -59,7 +59,9 @@ def retrieval_hit(frames: list[str], t: float, gt, frame_index: dict, centers, a
         R_wc, c = gt(t)
     except ValueError:                                      # outside the ground truth: cannot be judged
         return False
-    idx = [frame_index[f] for f in frames]
+    idx = [frame_index[f] for f in frames if f in frame_index]   # unregistered map frames have no pose
+    if not idx:
+        return False
     close = np.linalg.norm(centers[idx] - c, axis=1) < hit_dist_m
     similar = np.degrees(np.arccos(np.clip(axes[idx] @ R_wc[:, 2], -1, 1))) < hit_angle_deg
     return bool(np.any(close & similar))
