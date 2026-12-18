@@ -2,6 +2,7 @@
 
 Run with:  python tests/test_evaluation.py   (or `pytest tests/` if pytest is installed)
 """
+import pathlib
 import pickle
 from pathlib import Path
 
@@ -195,6 +196,22 @@ def test_load_hloc_logs():
     path.write_bytes(pickle.dumps(logs))
     assert load_hloc_num_inliers(path) == {"000000.png": 57, "000001.png": 0,
                                            "000002.png": 33, "000003.png": 0}
+
+
+def test_load_hloc_logs_from_another_os():
+    """Logs pickled on Windows contain WindowsPath objects (and PosixPath on macOS/Linux): both load everywhere."""
+    class Foreign:  # pickles as a path of the given class, without creating one on this OS
+        def __init__(self, cls):
+            self.cls = cls
+
+        def __reduce__(self):
+            return self.cls, ("outputs", "wp1", "feats.h5")
+
+    path = TMP / "foreign_logs.pkl"
+    for cls in (pathlib.WindowsPath, pathlib.PosixPath):
+        path.write_bytes(pickle.dumps({"features": Foreign(cls), "loc": {
+            "query_e2vid/000000.png": {"PnP_ret": {"num_inliers": 57}, "covisibility_clustering": False}}}))
+        assert load_hloc_num_inliers(path) == {"000000.png": 57}
 
 
 def test_plot_is_written():
