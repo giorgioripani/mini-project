@@ -12,7 +12,7 @@
 Same rules as WP3_notebook.ipynb (C1, D17): every method scored with vamr.evaluation.evaluate_results_file,
 min_inliers = 20, GT camera from vamr.maps.gt_camera (cam1 for WP3 and unrectified E2VID or an E2VID map).
 WP3 results: outputs/wp3/<paths.map>/same_queries_as/<wp2 run>/ (example figures in its figures/); evaluation files:
-outputs/wp4/compare/<wp2 run>/.
+outputs/wp4/compare/<paths.map>/<wp2 run>/.
 """
 import copy
 from pathlib import Path
@@ -61,7 +61,7 @@ def comparison_setup(cfg: dict) -> dict:
         "wp2_results": wp2_results, "map2": map2, "map3": map3,
         "cam2": gt_camera(is_rectified(used), map2), "cam3": gt_camera(False, map3),
         "windows_ms": tuple(cfg["compare"]["wp3_windows_ms"]), "with_baseline": cfg["compare"]["with_baseline"],
-        "wp3_dir": prototype.same_queries_dir(map3.name, wp2_run), "compare_dir": COMPARE_DIR / wp2_run,
+        "wp3_dir": prototype.same_queries_dir(map3.name, wp2_run), "compare_dir": COMPARE_DIR / map3.name / wp2_run,
     }
 
 

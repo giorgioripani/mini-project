@@ -20,8 +20,10 @@ Speed: the map features live on the device from setup() on, and MNN matching aga
 batches of frames (match_frames), with exactly the matches of EI-Nexus's matcher (see match_mnn). LightGlue keeps
 EI-Nexus's per-frame matcher. run_on_query_times saves after every query and resumes an interrupted run.
 """
+import copy
 import os
 import pickle
+import subprocess
 import time
 from pathlib import Path
 
@@ -63,11 +65,42 @@ def same_queries_dir(map_name: str, wp2_run: str) -> Path:
 
 
 def write_config_used(path: Path, cfg: dict, the_map: Map, **settings) -> Path:
-    """Records the WP3 config, the map (name, camera) and the run settings of an output in a YAML file."""
+    """Records the WP3 config, the map (name, camera) and the run settings of an output in a YAML file. The recorded
+    config's run.sequence is the sequence really used (settings["seq"]), not the default of wp3_configs.yaml."""
+    cfg = copy.deepcopy(cfg)
+    if settings.get("seq"):
+        cfg["run"]["sequence"] = settings["seq"]
     record = {"map": the_map.record(), "settings": settings, "config": cfg}
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(record, sort_keys=False, default_flow_style=None))
     return path
+
+
+def code_version() -> dict:
+    """The git commit of the code and whether tracked files in src/ or scripts/ have uncommitted changes (None, None
+    without git)."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(REPO_ROOT), *args], capture_output=True, text=True, check=True).stdout
+    try:
+        return {"git_commit": git("rev-parse", "--short", "HEAD").strip(),
+                "uncommitted_changes": bool(git("status", "--porcelain", "-uno", "--", "src", "scripts").strip())}
+    except (OSError, subprocess.CalledProcessError):
+        return {"git_commit": None, "uncommitted_changes": None}
+
+
+def window_records(out_dir: Path, windows_ms: list[int], record: dict) -> dict[int, dict]:
+    """How the results of every window in out_dir were made, {window_ms: record}: `record` for the windows of this
+    run, and what the existing config_used.yaml says for the other windows that have results. Files written before
+    these records existed give the top_k, seed, matching and keypoints they were made with."""
+    path = out_dir / "config_used.yaml"
+    old = (yaml.safe_load(path.read_text()) or {}) if path.is_file() else {}
+    settings, config = old.get("settings") or {}, old.get("config") or {}
+    known = settings.get("windows") or {
+        w: {**{k: settings[k] for k in ("top_k", "seed") if k in settings},
+            **{k: config[k] for k in ("matching", "keypoints") if k in config}}
+        for w in settings.get("windows_ms") or []}
+    kept = {int(w): r for w, r in known.items() if (out_dir / f"results_{w}ms.txt").exists()}
+    return dict(sorted({**kept, **{w: copy.deepcopy(record) for w in windows_ms}}.items()))
 
 
 def cam1_camera() -> pycolmap.Camera:
@@ -426,7 +459,9 @@ def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 
     query's t_end), so WP2 and WP3 are compared on the same moments. Per window length, writes in out_dir:
         results_<w>ms.txt (+ _logs.pkl)   results format + inlier counts in hloc's log layout (vamr.evaluation reads both)
         diagnostics_<w>ms.csv             one row per query (prototype columns + name, t_end)
-        config_used.yaml                  the map (name, camera), the settings and the WP3 config
+        config_used.yaml                  the map (name, camera), the settings and the WP3 config of the last run, and
+                                          settings.windows: for every window with results, its top_k, seed, matching
+                                          and keypoint settings, device and code version
     Defaults: out_dir None = outputs/wp3/<map>/same_queries_as/<folder of query_times_csv>/; top_k None =
     matching.top_k_frames; seq None = run.sequence of the WP2 run's config_used.yaml (else of the WP3 config).
     Resumable: after every query the window's state is saved (partial_<w>ms.pkl, diagnostics_<w>ms.partial.csv);
@@ -443,9 +478,12 @@ def run_on_query_times(cfg: dict, query_times_csv: str | Path, windows_s=(0.02, 
     top_k = ctx["top_k"] if top_k is None else top_k
     out_dir = same_queries_dir(ctx["map"].name, query_times_csv.parent.name) if out_dir is None else Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    windows = window_records(out_dir, [round(1000 * w) for w in windows_s],
+                             {"top_k": top_k, "seed": seed, "matching": cfg["matching"], "keypoints": cfg["keypoints"],
+                              "device": str(ctx["device"]), **code_version()})
     write_config_used(out_dir / "config_used.yaml", cfg, ctx["map"], query_times=str(query_times_csv),
-                      windows_ms=[round(1000 * w) for w in windows_s], top_k=top_k, seq=seq, seed=seed,
-                      map_frames=cfg["matching"].get("map_frames", "all"))
+                      windows_ms=list(windows), top_k=top_k, seq=seq, seed=seed,
+                      map_frames=cfg["matching"].get("map_frames", "all"), device=str(ctx["device"]), windows=windows)
     paths = {}
     for win in windows_s:
         ms = round(1000 * win)
@@ -503,5 +541,6 @@ def run(cfg: dict, windows_s=(0.005, 0.02, 0.05), query_offsets_s=None, top_k: i
     df.to_csv(OUT / f"prototype_{cfg['matching']['matcher']}.csv", index=False)
     write_config_used(OUT / f"prototype_{cfg['matching']['matcher']}_config_used.yaml", cfg, ctx["map"],
                       windows_ms=[round(1000 * w) for w in windows_s], query_offsets_s=[float(o) for o in query_offsets_s],
-                      top_k=top_k, seq=seq, seed=seed, map_frames=cfg["matching"].get("map_frames", "all"))
+                      top_k=top_k, seq=seq, seed=seed, map_frames=cfg["matching"].get("map_frames", "all"),
+                      device=str(ctx["device"]), **code_version())
     return df
