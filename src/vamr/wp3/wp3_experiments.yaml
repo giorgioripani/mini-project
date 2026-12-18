@@ -1,0 +1,51 @@
+# =====================================================================================================================
+# WP3 experiments: WP2 (E2VID + hloc) vs WP3 (EI-Nexus) on the same query times, each pair in the same WP1 map.
+# Run them with:   python scripts/run_wp3_experiments.py            (all tests; --help for options)
+#
+# One entry per test:
+#   name         short name, used in tables and on the command line (--only T2_dark)
+#   description  what the test is for
+#   map          WP1 map by name (folder outputs/wp1/<map>/); WP2 and WP3 are both localized in it
+#   wp2_run      WP2 run folder under outputs/wp2/runs/ whose query times (and WP2 results) are used. Its
+#                config_used.yaml gives the sequence. If the run has no WP2 results localized in `map`, the script
+#                extracts its query features and localizes it (scripts/localize_e2vid.py); results localized in another
+#                map are first moved to <run>/localization_<that map>/.
+#   subset_of    optional: make wp2_run as a subset of another run's queries, one query every `every_s` seconds
+#                (images copied, the source run is not changed). Used for the long map-building runs.
+#
+# Notes:
+#   - T4/T5 use Alessandro's map-building runs (107 520 events per image, bilateral filter); T1-T3 use 30 000 events.
+#     Compare WP2 with WP3 within a test, not WP2 across tests.
+#   - Queries made from the same E2VID images a map was built from (the *_N107520 maps) are not used: that would test
+#     the map's own images.
+# =====================================================================================================================
+
+windows_ms: [5, 20, 50]           # WP3 event windows (fixed duration), the team's sweep
+
+tests:
+  - name: T1_light
+    description: normal light, slow to medium motion (step 1 of WP3_notebook, on the team map)
+    map: 01_peanuts_light
+    wp2_run: relocalization_0-10s_30000_norectification
+
+  - name: T2_dark
+    description: dark recording of the same scene, localized in the map of the light recording
+    map: 01_peanuts_light
+    wp2_run: relocalization_0-10s_30000_norectification_dark
+
+  - name: T3_light_full
+    description: the whole light sequence, with fast rotation at 20-24 s
+    map: 01_peanuts_light
+    wp2_run: full_0-25s_30000_norectification
+
+  - name: T4_ziggy
+    description: another scene (events only exist for the first 25 s of 06_ziggy_and_fuzz)
+    map: 06_ziggy_and_fuzz
+    wp2_run: ziggy_06_0-25s_N107520
+    subset_of: {run: colmap_06_ziggy_and_fuzz_N107520, every_s: 0.1}
+
+  - name: T5_ziggy_hdr
+    description: difficult (HDR) lighting, localized in the map of the normal recording 06
+    map: 06_ziggy_and_fuzz
+    wp2_run: ziggy_hdr_07_full_N107520
+    subset_of: {run: colmap_07_ziggy_and_fuzz_hdr_N107520, every_s: 0.25}

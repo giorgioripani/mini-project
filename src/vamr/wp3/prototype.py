@@ -1,15 +1,19 @@
-"""WP3 PROTOTYPE (not a README_WP3 component): does EI-Nexus give usable event <-> map matches on EDS at all?
+"""The WP3 pipeline: localize the event camera from a window of events with EI-Nexus, without a reconstructed image.
+(The module kept its first name, "prototype", because the notebooks and compare.py import it under that name.)
 
-End to end on a few queries, before the real components (4.2-4.4) are built:
     events (cam1, raw) -> EI-Nexus voxel grid + mask -> event keypoints (stage-1 extractor)
-    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A, README_WP3 4.3), all registered map frames
-    MNN against every map frame -> the top-K frames by number of matches
+    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A, README_WP3 section 3), all registered map frames
+    MNN (or LightGlue) against the map frames -> the top-K frames by number of matches
     -> vamr.pose.lift_matches_to_3d -> vamr.pose.estimate_pose (cam1 OPENCV camera) -> errors vs cam1 GT
 
-Diagnostics per query (so a failure can be explained, README_WP3 section 5):
-    match precision   share of 2D-3D pairs whose 3D point, projected with the GT pose, lands within 5 px of the
+Entry points: setup() once, then localize_query() per query; run_on_query_times() for all query times of a WP2 run
+(what scripts/run_wp3_experiments.py and the notebooks use); run() is the first prototype run of WP3_notebook (P1).
+
+Diagnostics per query (so a failure can be explained):
+    match precision   share of 2D-3D pairs whose 3D point, projected with the GT pose, lands within 5 / 12 px of the
                       event keypoint (the pose step can only work if this is clearly above chance)
-    nearest_in_topk   whether the map frame closest in time to the query is among the top-K frames
+    nearest_in_topk   whether the map frame closest in time to the query is among the top-K frames (meaningless
+                      when the map comes from another recording than the events)
 The map is paths.map of wp3_configs.yaml (folder outputs/wp1/<map>/, vamr.maps).
 Writes only to outputs/wp3/prototype/ and outputs/wp3/<map>/ (git-ignored); every output records the map it used.
 
@@ -299,7 +303,7 @@ def rank_frames(ctx: dict, fe: dict, top_k: int) -> tuple[list[str], dict[str, n
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The prototype run
+# Running queries: setup once, then one call per query
 # ---------------------------------------------------------------------------------------------------------------------
 
 def setup(cfg: dict, seq: str | None = None, device: str | None = None, t_range_s=(0.0, 2.1)) -> dict:

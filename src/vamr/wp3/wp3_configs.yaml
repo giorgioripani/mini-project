@@ -1,61 +1,53 @@
 # =====================================================================================================================
 # WP3 configuration: direct event-image matching with EI-Nexus (README_WP3.md)
 #
-# Status tags in the comments:
-#   [active]   used by the code as it is now
-#   [planned]  described in README_WP3.md; the code that uses it comes with that component
+# Used by src/vamr/wp3/prototype.py (the WP3 pipeline), compare.py and the notebooks. The experiments
+# (scripts/run_wp3_experiments.py) take everything from here except the map, the WP2 run and the windows, which come
+# from wp3_experiments.yaml for each test.
 #
 # Units: time in SECONDS, image sizes in PIXELS (team convention, README_roles.md).
 # Paths are relative to the repo root (mini-project/), except the EI-Nexus ones (relative to paths.einexus_dir).
 # =====================================================================================================================
 
 run:
-  name: null                      # [planned] run folder outputs/wp3/runs/<name>/ (4.2)
-  overwrite: false                # [planned]
-  sequence: 01_peanuts_light      # [active]  EDS sequence under data/EDS/ (prototype.setup / run; on a WP2 run's query
-                                  #           times the WP2 run's sequence is used)
-  device: auto                    # [active]  auto = cuda if available, else cpu. mps (Apple GPU) only if set here:
-                                  #           same results as cpu but ~20x slower for WP3 (notebook D9)
-  t_start: 0.0                    # [planned] seconds after the first ground-truth time, as in WP2
-  t_end: 10.0                     # [planned]
+  sequence: 01_peanuts_light      # EDS sequence under data/EDS/ (prototype.setup / run). On a WP2 run's query times
+                                  # the WP2 run's sequence is used instead
+  device: auto                    # auto = cuda if available, else cpu. mps (Apple GPU) only if set here: same results
+                                  # as cpu but ~20x slower for WP3 (notebook D9)
 
 paths:
-  einexus_dir: third_party/EI-Nexus                                  # [active] clone of github.com/ZhonghuaYi/EI-Nexus_official
-  ckpt_stage1: ckpts/MVSEC_EI_SP_MNN_Stage1.pth                      # [active] event extractor (+ SuperPoint copy), used with MNN
-  ckpt_stage2: ckpts/MVSEC_EI_SP_LG_ft_Stage2.pth                    # [active] its OWN event extractor + fine-tuned LightGlue
-  model_config_mnn: configs/model/test/EI_SP_MNN.yaml                # [active] EI-Nexus model config for matcher = mnn
-  model_config_lightglue: configs/model/test/EI_SP_LG.yaml           # [active] EI-Nexus model config for matcher = lightglue
-  calib: data/EDS/calib.yaml                                         # [planned] (4.2)
-  map: 01_peanuts_light                                              # [active] WP1 map by name = its folder outputs/wp1/<map>/
-                                  #          (list: vamr.maps.list_maps()): sfm_aligned/, keypoints .h5, images/,
-                                  #          map_frames.csv, baseline/. Map features cached in outputs/wp3/<map>/
-  map_features_dir: outputs/wp3/map_features                         # [planned] (4.3)
-  output_root: outputs/wp3/runs                                      # [planned] (4.2)
+  einexus_dir: third_party/EI-Nexus                         # clone of github.com/ZhonghuaYi/EI-Nexus_official
+                                                            # (python scripts/setup_einexus.py)
+  ckpt_stage1: ckpts/MVSEC_EI_SP_MNN_Stage1.pth             # event extractor (+ SuperPoint copy), used with MNN
+  ckpt_stage2: ckpts/MVSEC_EI_SP_LG_ft_Stage2.pth           # its OWN event extractor + fine-tuned LightGlue
+  model_config_mnn: configs/model/test/EI_SP_MNN.yaml       # EI-Nexus model config for matcher = mnn
+  model_config_lightglue: configs/model/test/EI_SP_LG.yaml  # EI-Nexus model config for matcher = lightglue
+  map: 01_peanuts_light           # WP1 map by name = its folder outputs/wp1/<map>/ (list: vamr.maps.list_maps()):
+                                  # sfm_aligned/, keypoints .h5, images/, map_frames.csv, baseline/.
+                                  # Map features (option A) are cached once per map in outputs/wp3/<map>/
 
-# Overrides of EI-Nexus's event_extractor.vgg config (README_WP3.md 4.2). Defaults = the released checkpoints' settings.
+# Overrides of EI-Nexus's event_extractor.vgg config. Defaults = the released checkpoints' settings.
 keypoints:
-  detection_top_k: 1024           # [active] max keypoints per event window
-  nms_radius: 4                   # [active] non-maximum suppression radius (pixels)
-  remove_borders: 4               # [active] ignore keypoints this close to the image border (pixels)
-  input_scale: 1.0                # [planned] < 1 = run the network on a downscaled tensor (4.2)
+  detection_top_k: 1024           # max keypoints per event window
+  nms_radius: 4                   # non-maximum suppression radius (pixels)
+  remove_borders: 4               # ignore keypoints this close to the image border (pixels)
 
 matching:
-  matcher: mnn                    # [active] mnn (stage-1 checkpoint) / lightglue (stage-2 checkpoint, its own event extractor)
-  map_frames: all                 # [active] all = match every registered map frame (default) / S (integer) = coarse-to-fine:
-                                  #          every S-th frame, then the frames within S of the top_k_frames best ones (4.3)
-  top_k_frames: 10                # [active] K: map frames with the most matches whose 2D-3D pairs go to the pose (4.3)
-  map_keypoints: wp1              # [planned] wp1 = option A (WP1 keypoints + EI-Nexus descriptors) / einexus = option B
-  max_map_keypoints: null         # [planned] e.g. 1024 to keep WP1's best-scoring keypoints (4.3)
+  matcher: mnn                    # mnn (stage-1 checkpoint) / lightglue (stage-2 checkpoint, its own event extractor)
+  map_frames: all                 # all = match every registered map frame / S (integer) = coarse-to-fine: every S-th
+                                  # frame, then the frames within S of the top_k_frames best ones
+  top_k_frames: 10                # K: the map frames with the most matches, whose 2D-3D pairs go to the pose
 
-# Comparison WP2 vs WP3 in WP3_notebook.ipynb (section C1-C3), read when the notebook runs the comparison cell.
+# One WP2 vs WP3 comparison in the notebooks (WP3_notebook.ipynb C1-C3, WP3_run.ipynb). The experiments script uses
+# wp3_experiments.yaml instead.
 compare:
-  wp2_run: relocalization_0-10s_30000_norectification   # [active] WP2 run folder under outputs/wp2/runs/ to compare with.
-                                  #          Must have WP2 localization results (localization/results_e2vid.txt or
-                                  #          results_ours.txt / results.txt). The notebook lists the runs on this PC.
-                                  #          WP3 uses paths.map, WP2 the map its run was localized in (recorded in the run)
-  wp3_windows_ms: [20, 50]        # [active] event windows for WP3. Missing results are computed on the run's query times
-                                  #          (outputs/wp3/<map>/same_queries_as/<wp2_run>/, resumable), ~1 s per query and window on GPU
-  with_baseline: true             # [active] also show the baseline of paths.map (outputs/wp1/<map>/baseline/results_query_frames.txt), if it exists
-  example_queries: [first, worst] # [active] queries shown as keypoint / match figures (WP3_run.ipynb), per window: first,
-                                  #          worst (largest position error), best, or a query index; [] = no figures.
-                                  #          Saved in outputs/wp3/<map>/same_queries_as/<wp2_run>/figures/
+  wp2_run: relocalization_0-10s_30000_norectification   # WP2 run folder under outputs/wp2/runs/ to compare with.
+                                  # Must have WP2 localization results (localization/results_e2vid.txt or
+                                  # results_ours.txt / results.txt). The notebook lists the runs on this PC.
+                                  # WP3 uses paths.map, WP2 the map its run was localized in (recorded in the run)
+  wp3_windows_ms: [20, 50]        # event windows for WP3. Missing results are computed on the run's query times
+                                  # (outputs/wp3/<map>/same_queries_as/<wp2_run>/, resumable)
+  with_baseline: true             # also show the baseline of paths.map (outputs/wp1/<map>/baseline/), if it exists
+  example_queries: [first, worst] # queries shown as keypoint / match figures (WP3_run.ipynb), per window: first,
+                                  # worst (largest position error), best, or a query index; [] = no figures.
+                                  # Saved in outputs/wp3/<map>/same_queries_as/<wp2_run>/figures/
