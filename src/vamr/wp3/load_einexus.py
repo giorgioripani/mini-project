@@ -95,7 +95,7 @@ def _setup_imports(cfg: dict) -> None:
 
 
 def einexus_modules(cfg: dict) -> types.SimpleNamespace:
-    """EI-Nexus's classes and helper functions we use (README_WP3.md, 4.1 table)."""
+    """EI-Nexus's classes and helper functions we use (README_WP3.md, section 3)."""
     _setup_imports(cfg)
     from core.modules.Extractors import EventKeypointsExtractor, ImageKeypointsExtractor
     from core.modules.Matchers import Matcher
