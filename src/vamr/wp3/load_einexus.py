@@ -1,4 +1,5 @@
-"""Load EI-Nexus (github.com/ZhonghuaYi/EI-Nexus_official, GPL-3.0) from third_party/EI-Nexus (README_WP3.md, 4.1).
+"""Load EI-Nexus (github.com/ZhonghuaYi/EI-Nexus_official, GPL-3.0) from third_party/EI-Nexus
+(src/vamr/wp3/README.md, 4.1).
 
 EI-Nexus is research code without an inference API. This module is the ONLY place that imports it. It
   - makes `core` (EI-Nexus's package) importable: third_party/EI-Nexus is APPENDED to sys.path, so its generic
@@ -23,6 +24,7 @@ Usage:
 import importlib.util
 import sys
 import types
+import warnings
 from pathlib import Path
 
 import torch
@@ -77,7 +79,7 @@ def _setup_imports(cfg: dict) -> None:
     root = einexus_dir(cfg)
     if not (root / "core" / "modules" / "EIM.py").exists():
         raise FileNotFoundError(
-            f"EI-Nexus not found in {root}. Clone it first (README_WP3.md, 4.1):\n"
+            f"EI-Nexus not found in {root}. Clone it first (src/vamr/wp3/README.md, 4.1):\n"
             f"  git clone https://github.com/ZhonghuaYi/EI-Nexus_official.git {cfg['paths']['einexus_dir']}")
     if str(root) not in sys.path:
         sys.path.append(str(root))  # appended, not prepended: EI-Nexus must not shadow other packages
@@ -88,19 +90,22 @@ def _setup_imports(cfg: dict) -> None:
         class SiLKModel:  # noqa: D401  same name as the real class, fails loudly if anyone builds it
             def __init__(self, *args, **kwargs):
                 raise RuntimeError("SiLK is stubbed out by vamr.wp3.load_einexus; only SuperPoint checkpoints "
-                                   "are supported (README_WP3.md, 4.1).")
+                                   "are supported (src/vamr/wp3/README.md, 4.1).")
 
         stub.SiLKModel = SiLKModel
         sys.modules[SILK_MODULE] = stub
 
 
 def einexus_modules(cfg: dict) -> types.SimpleNamespace:
-    """EI-Nexus's classes and helper functions we use (README_WP3.md, section 3)."""
+    """EI-Nexus's classes and helper functions we use (src/vamr/wp3/README.md, section 3)."""
     _setup_imports(cfg)
-    from core.modules.Extractors import EventKeypointsExtractor, ImageKeypointsExtractor
-    from core.modules.Matchers import Matcher
-    from core.modules.matchers.MNN import find_nn, mutual_check
-    from core.modules.utils.descriptor_util import sparsify_low_resolution_descriptors
+    with warnings.catch_warnings():
+        # EI-Nexus's LightGlue uses torch.cuda.amp.custom_fwd, deprecated in our torch: harmless, but it fills every log
+        warnings.filterwarnings("ignore", message=r".*torch\.cuda\.amp\.custom_(fwd|bwd)", category=FutureWarning)
+        from core.modules.Extractors import EventKeypointsExtractor, ImageKeypointsExtractor
+        from core.modules.Matchers import Matcher
+        from core.modules.matchers.MNN import find_nn, mutual_check
+        from core.modules.utils.descriptor_util import sparsify_low_resolution_descriptors
     return types.SimpleNamespace(
         EventKeypointsExtractor=EventKeypointsExtractor,
         ImageKeypointsExtractor=ImageKeypointsExtractor,
@@ -145,7 +150,7 @@ def _checkpoint(cfg: dict, key: str) -> dict:
     path = einexus_path(cfg, key)
     if not path.exists():
         raise FileNotFoundError(f"checkpoint {path} not found; download it from the EI-Nexus release "
-                                "(README_WP3.md, 4.1)")
+                                "(src/vamr/wp3/README.md, 4.1)")
     return torch.load(path, map_location="cpu", weights_only=True)  # weights only: nothing in the file can execute
 
 

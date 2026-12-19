@@ -1,13 +1,13 @@
 """The WP3 pipeline: localize the event camera from a window of events with EI-Nexus, without a reconstructed image.
-(The module kept its first name, "prototype", because the notebooks and compare.py import it under that name.)
 
     events (cam1, raw) -> EI-Nexus voxel grid + mask -> event keypoints (stage-1 extractor)
-    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A, README_WP3 section 3), all registered map frames
-    MNN (or LightGlue) against the map frames -> the top-K frames by number of matches
+    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A, src/vamr/wp3/README.md section 3), all registered map frames
+    MNN (or LightGlue) against the map frames -> the top-K frames by PnP inliers per frame (matching.rank_by)
     -> vamr.pose.lift_matches_to_3d -> vamr.pose.estimate_pose (cam1 OPENCV camera) -> errors vs cam1 GT
 
 Entry points: setup() once, then localize_query() per query; run_on_query_times() for all query times of a WP2 run
-(what scripts/run_wp3_experiments.py and the notebooks use); run() is the first prototype run of WP3_notebook (P1).
+(what scripts/run_wp3_experiments.py and the notebooks use); run() is the first prototype run of WP3_notebook (P1)
+and writes to outputs/wp3/prototype/.
 
 Diagnostics per query (so a failure can be explained):
     match precision   share of 2D-3D pairs whose 3D point, projected with the GT pose, lands within 5 / 12 px of the
@@ -18,7 +18,8 @@ The map is paths.map of wp3_configs.yaml (folder outputs/wp1/<map>/, vamr.maps).
 Writes only to outputs/wp3/prototype/ and outputs/wp3/<map>/ (git-ignored); every output records the map it used.
 
 Settings from wp3_configs.yaml: run.sequence (default sequence), matching.matcher, matching.top_k_frames (K),
-matching.map_frames (all, or a stride S for coarse-to-fine frame selection, see rank_frames).
+matching.map_frames (all, or a stride S for coarse-to-fine frame selection, see rank_frames), matching.rank_by
+(inliers / matches) and verify_frames, matching.lightglue_frames (frame_ranking, lightglue_shortlist).
 
 Speed: the map features live on the device from setup() on, and MNN matching against all map frames is done in
 batches of frames (match_frames), with exactly the matches of EI-Nexus's matcher (see match_mnn). LightGlue keeps
@@ -176,7 +177,7 @@ def map_features_option_a(cfg: dict, names: list[str], device, cache: Path | Non
     order, descriptors re-sampled with EI-Nexus's own function (validated in WP3_notebook E5). Cached once per map
     (cache None = outputs/wp3/<paths.map>/map_features_sp_wp1kp.pt), re-read when it exists."""
     the_map = wp1_map(cfg)
-    cache = WP3_ROOT / the_map.name / MAP_FEATURES_CACHE if cache is None else Path(cache)
+    cache = map_features_cache(cfg) if cache is None else Path(cache)
     if cache.exists():
         feats = torch.load(cache, weights_only=True)
         if all(n in feats for n in names):

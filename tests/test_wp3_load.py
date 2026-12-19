@@ -1,4 +1,5 @@
-"""Tests for vamr.wp3.load_einexus (README_WP3.md 4.1 "Done when"). Skipped without EI-Nexus or its checkpoints.
+"""Tests for vamr.wp3.load_einexus (src/vamr/wp3/README.md 4.1 "Done when").
+Skipped without EI-Nexus or its checkpoints.
 
 Run with:  python tests/test_wp3_load.py   (or `pytest tests/` if pytest is installed)
 """

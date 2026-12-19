@@ -1,4 +1,5 @@
-"""Tests for vamr.wp3.conventions (README_WP3.md 4.5): EI-Nexus (y, x)+0.5 <-> hloc (x, y). No EI-Nexus needed.
+"""Tests for vamr.wp3.conventions (src/vamr/wp3/README.md 4.5): EI-Nexus (y, x)+0.5 <-> hloc (x, y).
+No EI-Nexus needed.
 
 Run with:  python tests/test_wp3_conventions.py   (or `pytest tests/` if pytest is installed)
 """

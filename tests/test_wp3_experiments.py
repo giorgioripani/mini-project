@@ -66,7 +66,7 @@ def test_variant_names():
 
 
 def test_frame_ranking_settings():
-    from vamr.wp3.prototype import frame_ranking, lightglue_shortlist
+    from vamr.wp3.pipeline import frame_ranking, lightglue_shortlist
     cfg = read_config()
     cfg["matching"].update(rank_by="matches", verify_frames="all")
     assert frame_ranking(cfg) == {"rank_by": "matches", "verify_frames": None}

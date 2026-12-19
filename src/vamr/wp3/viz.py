@@ -2,7 +2,7 @@
 (through compare.example_figures).
 
 All keypoints are in hloc convention (x, y), top-left pixel centre = (0, 0) (see conventions.py).
-The figure functions take the prototype context (prototype.setup) and a prototype.localize_query result `r`; map
+The figure functions take the pipeline context (pipeline.setup) and a pipeline.localize_query result `r`; map
 keypoints and images are read from the context's map (vamr.maps: local_feats .h5, images/).
 """
 import numpy as np
@@ -64,7 +64,7 @@ def match_colors(ctx: dict, r: dict, frame: str, px: float = 12.0) -> tuple[np.n
     keypoint's 3D point, projected with the GT pose into the event camera, lands within `px` of the event keypoint
     (confirmed), "red" if farther, "lightgrey" if the map keypoint has no 3D point. The GT is used only for this
     colouring, never for the pose."""
-    from vamr.wp3.prototype import reprojection_error_gt
+    from vamr.wp3.pipeline import reprojection_error_gt
     m = r["per_frame"][frame]
     img_ = ctx["model"].find_image_with_name(frame)
     pid = np.array([pt.point3D_id if pt.has_point3D() else -1 for pt in img_.points2D])[m[:, 1]]
