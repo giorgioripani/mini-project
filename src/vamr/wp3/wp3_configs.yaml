@@ -1,7 +1,7 @@
 # =====================================================================================================================
-# WP3 configuration: direct event-image matching with EI-Nexus (README_WP3.md)
+# WP3 configuration: direct event-image matching with EI-Nexus (src/vamr/wp3/README.md)
 #
-# Used by src/vamr/wp3/prototype.py (the WP3 pipeline), compare.py and the notebooks. The experiments
+# Used by src/vamr/wp3/pipeline.py (the WP3 pipeline), compare.py and the notebooks. The experiments
 # (scripts/run_wp3_experiments.py) take everything from here except the map, the WP2 run and the windows, which come
 # from wp3_experiments.yaml for each test.
 #
@@ -10,7 +10,7 @@
 # =====================================================================================================================
 
 run:
-  sequence: 01_peanuts_light      # EDS sequence under data/EDS/ (prototype.setup / run). On a WP2 run's query times
+  sequence: 01_peanuts_light      # EDS sequence under data/EDS/ (pipeline.setup / run). On a WP2 run's query times
                                   # the WP2 run's sequence is used instead
   device: auto                    # auto = cuda if available, else cpu. mps (Apple GPU) only if set here: same results
                                   # as cpu but ~20x slower for WP3 (notebook D9)

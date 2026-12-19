@@ -19,8 +19,8 @@ No git commands were run. All files keep their line endings: CRLF for the `.py`,
 | `src/vamr/wp3/wp3_configs.yaml` | `run.sequence`, `matching.map_frames` and `matching.top_k_frames` are now `[active]`, with one-line descriptions. The `wp3_windows_ms` comment shows the new path and timing. |
 | `src/vamr/wp3/WP3_notebook.ipynb` | Sources of cells 48, 49 and 50 only, no outputs touched. New results path, re-run snippet fixed, and the old map-mismatch check removed (folders are now per map). |
 | `scripts/migrate_maps.py` | New step 5: `outputs/wp3/prototype/same_queries_as/<run>/` → `outputs/wp3/01_peanuts_light/same_queries_as/<run>/`, plus `config_used.yaml` (map 01_peanuts_light) where missing. |
-| `README_WP3.md` | Two sentences: the `map_frames` meaning (section 4.4 table) and speed/resume/where results go (section 4.3 "Cost"). |
-| `REPORT_wp3_speed.md` (new) | This report. |
+| `src/vamr/wp3/README.md` | Two sentences: the `map_frames` meaning (section 4.4 table) and speed/resume/where results go (section 4.3 "Cost"). |
+| `REPORT_wp3_speed.md` (new; now `src/vamr/wp3/REPORT_wp3_speed.md`) | This report. |
 
 **Notebook cells about results that are absent.** Cell 60 (`outputs/wp4/full_0-25s_...`, `outputs/wp3/prototype/full_sequence`) and cells 62, 64 and 66 already skip with a clear message. Cell 58 only defines the `full_sequence` path and plots the GT rotation speed, which works without those results. No further change was needed.
 

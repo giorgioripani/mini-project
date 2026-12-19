@@ -2,7 +2,7 @@
 
 VAMR mini-project · group of 4 · deadline 4 January 2027 · WP3 owner: Person 4
 
-This file says **what WP3 is, how to run it and where its results are**. Read `README_roles.md` first: its rules and file formats apply here too. Progress, decisions (D1–D20) and all figures are in `src/vamr/wp3/WP3_notebook.ipynb`.
+This file says **what WP3 is, how to run it and where its results are**. Read `README_roles.md` first: its rules and file formats apply here too. Progress, decisions (D1–D24) and all figures are in `src/vamr/wp3/WP3_notebook.ipynb`. All paths here are relative to `mini-project/` (the repo root), not to this folder.
 
 **Quick start** (from `mini-project/`, in the `vamr` environment; the WP1 maps and WP2 runs of the tests must be in `outputs/`, see section 4.4):
 
@@ -64,7 +64,7 @@ WP3:  events → voxel grid → EI-Nexus event extractor ─┐                 
 
 ## 3. How WP3 works
 
-Per query (`src/vamr/wp3/prototype.py`, `localize_query`):
+Per query (`src/vamr/wp3/pipeline.py`, `localize_query`):
 
 1. **Event window.** The events of `(t_end − Δt, t_end]` are read from `events.h5` (`vamr.eds_io.load_events`), turned into EI-Nexus's 16-bin voxel grid and a mask of the pixels with events.
 2. **Event features.** EI-Nexus's event extractor (stage-1 checkpoint for MNN, stage-2 for LightGlue: they hold different extractors, D6) gives up to 1024 keypoints with 256-d descriptors, converted to hloc's convention (`conventions.einexus_to_hloc`).
@@ -108,16 +108,17 @@ The script is safe to re-run. It clones the code into `third_party/EI-Nexus` at 
 |---|---|
 | `src/vamr/wp3/load_einexus.py` | `read_config()`, `load_event_extractor`, `load_image_extractor`, `load_matcher`, `load_models`, `resolve_device`; the only module that imports EI-Nexus |
 | `src/vamr/wp3/conventions.py` | `einexus_to_hloc`, `hloc_to_einexus`: the only place of the (y, x) + 0.5 ↔ (x, y) conversion |
-| `src/vamr/wp3/prototype.py` | the WP3 pipeline (section 3): `setup`, `localize_query`, `run_on_query_times` (all query times of a WP2 run, resumable, writes results + diagnostics + `config_used.yaml`). Named after its first use; the notebooks import it under this name |
+| `src/vamr/wp3/pipeline.py` | the WP3 pipeline (section 3): `setup`, `localize_query`, `run_on_query_times` (all query times of a WP2 run, resumable, writes results + diagnostics + `config_used.yaml`); called `prototype.py` until 19 Dec |
 | `src/vamr/wp3/compare.py` | WP2 vs WP3 (and the map's baseline) on the same query times: `comparison_setup`, `run_missing_wp3`, `compare_methods`, `plot_errors_over_time`, `example_figures` |
 | `src/vamr/wp3/experiments.py` | the experiments of section 4.4: query subsets, WP2 localized in the test's map, WP3, comparison, status and summary |
 | `src/vamr/wp3/viz.py` | figures: event windows, keypoints, matches coloured by GT reprojection error |
 | `src/vamr/wp3/wp3_configs.yaml` | WP3 settings: device, EI-Nexus paths, map, keypoint and matching settings, one notebook comparison |
 | `src/vamr/wp3/wp3_experiments.yaml` | the list of WP2 vs WP3 tests and the window sweep |
-| `src/vamr/wp3/WP3_notebook.ipynb` | progress, decisions D1–D20, evidence and every result with figures (steps 1–3) |
+| `src/vamr/wp3/WP3_notebook.ipynb` | progress, decisions D1–D24, evidence and every result with figures (steps 1–4) |
 | `src/vamr/wp3/WP3_run.ipynb` | one comparison interactively, with keypoint and match figures of chosen queries |
 | `scripts/setup_einexus.py` | EI-Nexus code + checkpoints (4.1) |
 | `scripts/run_wp3_experiments.py` | runs the experiments (4.4) |
+| `scripts/wp3_diagnostics.py` | the diagnostics of notebook step 4: nearest map view, oracle frame ranking, queries with near map views hidden, events in another recording's map, world-frame offset between two maps |
 
 ### 4.3 Outputs (git-ignored)
 

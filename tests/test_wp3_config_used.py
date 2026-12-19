@@ -1,4 +1,4 @@
-"""Tests for what WP3 records about its results (config_used.yaml, vamr.wp3.prototype). Needs no EI-Nexus and no data.
+"""Tests for what WP3 records about its results (config_used.yaml, vamr.wp3.pipeline). Needs no EI-Nexus and no data.
 
 Run with:  python tests/test_wp3_config_used.py   (or `pytest tests/` if pytest is installed)
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from vamr.maps import Map
-from vamr.wp3 import prototype
+from vamr.wp3 import pipeline
 from vamr.wp3.load_einexus import read_config
 
 TMP = Path(__file__).resolve().parents[1] / "outputs" / "tests" / "wp3_config_used"
@@ -28,8 +28,8 @@ def read(path: Path) -> dict:
 def write(out: Path, windows_ms: list, top_k: int) -> dict:
     """What run_on_query_times records for a run of these windows, then pretend the windows finished."""
     cfg = read_config()
-    windows = prototype.window_records(out, windows_ms, {"top_k": top_k, "matching": cfg["matching"]})
-    prototype.write_config_used(out / "config_used.yaml", cfg, MAP, windows_ms=list(windows), top_k=top_k,
+    windows = pipeline.window_records(out, windows_ms, {"top_k": top_k, "matching": cfg["matching"]})
+    pipeline.write_config_used(out / "config_used.yaml", cfg, MAP, windows_ms=list(windows), top_k=top_k,
                                 windows=windows)
     for w in windows_ms:
         (out / f"results_{w}ms.txt").touch()
@@ -56,7 +56,7 @@ def test_windows_without_results_are_dropped():
 def test_files_without_window_records_are_understood():
     out = fresh_dir()
     cfg = read_config()
-    prototype.write_config_used(out / "config_used.yaml", cfg, MAP, windows_ms=[20], top_k=4, seed=1)
+    pipeline.write_config_used(out / "config_used.yaml", cfg, MAP, windows_ms=[20], top_k=4, seed=1)
     (out / "results_20ms.txt").touch()
     s = write(out, [50], top_k=10)
     assert s["windows"][20] == {"top_k": 4, "seed": 1, "matching": cfg["matching"], "keypoints": cfg["keypoints"]}
@@ -66,13 +66,13 @@ def test_records_the_sequence_really_used():
     out = fresh_dir()
     cfg = read_config()
     default = cfg["run"]["sequence"]
-    prototype.write_config_used(out / "c.yaml", cfg, MAP, seq="some_sequence")
+    pipeline.write_config_used(out / "c.yaml", cfg, MAP, seq="some_sequence")
     assert read(out / "c.yaml")["config"]["run"]["sequence"] == "some_sequence"
     assert cfg["run"]["sequence"] == default  # the caller's config is not changed
 
 
 def test_code_version():
-    assert set(prototype.code_version()) == {"git_commit", "uncommitted_changes"}
+    assert set(pipeline.code_version()) == {"git_commit", "uncommitted_changes"}
 
 
 if __name__ == "__main__":

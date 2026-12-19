@@ -1,4 +1,4 @@
-"""Keypoint conventions between EI-Nexus and hloc (README_WP3.md, section 2, "Pixels").
+"""Keypoint conventions between EI-Nexus and hloc (src/vamr/wp3/README.md, section 2, "Pixels").
 
 This is the ONLY place where the conversion happens:
 
@@ -8,7 +8,7 @@ This is the ONLY place where the conversion happens:
 
 EI-Nexus builds its positions as `torch.nonzero(score_map > thr) + 0.5` (row, col) = (y, x) + 0.5, so a keypoint on
 pixel column c, row r is (r + 0.5, c + 0.5) in EI-Nexus and (c, r) in hloc.
-A forgotten axis swap breaks every match; a forgotten 0.5 shifts every pose (README_WP3.md, section 5).
+A forgotten axis swap breaks every match; a forgotten 0.5 shifts every pose (src/vamr/wp3/README.md, section 5).
 """
 import numpy as np
 

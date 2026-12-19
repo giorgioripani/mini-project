@@ -23,7 +23,7 @@ import yaml
 
 from vamr.evaluation import evaluate_results_file, load_frame_times_csv, load_query_times
 from vamr.maps import gt_camera, is_rectified, localization_map_name, resolve_map
-from vamr.wp3 import prototype, viz
+from vamr.wp3 import pipeline, viz
 from vamr.wp3.load_einexus import REPO_ROOT
 
 RUNS_DIR = REPO_ROOT / "outputs" / "wp2" / "runs"
@@ -82,7 +82,7 @@ def comparison_setup(cfg: dict) -> dict:
         "wp2_results": wp2_results, "map2": map2, "map3": map3,
         "cam2": gt_camera(is_rectified(used), map2), "cam3": gt_camera(False, map3),
         "windows_ms": tuple(cfg["compare"]["wp3_windows_ms"]), "with_baseline": cfg["compare"]["with_baseline"],
-        "wp3_dir": prototype.same_queries_dir(map3.name, wp2_run) / (variant or ""),
+        "wp3_dir": pipeline.same_queries_dir(map3.name, wp2_run) / (variant or ""),
         "compare_dir": COMPARE_DIR / map3.name / wp2_run / (variant or ""), "variant": variant,
     }
 
@@ -107,7 +107,7 @@ def run_missing_wp3(cfg: dict, info: dict, device: str | None = None) -> dict:
         return {}
     print(f"running WP3 on the {len(pd.read_csv(info['query_times']))} query times of {info['wp2_run']}, "
           f"windows {missing} ms ...")
-    return prototype.run_on_query_times(cfg, info["query_times"], windows_s=tuple(w / 1000 for w in missing),
+    return pipeline.run_on_query_times(cfg, info["query_times"], windows_s=tuple(w / 1000 for w in missing),
                                         out_dir=info["wp3_dir"], seq=info["sequence"], device=device)
 
 
@@ -221,7 +221,7 @@ def example_figures(cfg: dict, info: dict, which=None, windows_ms=None, device: 
     which: the queries, as compare.example_queries (default) - "first", "worst", "best" or query indices, picked
     from diagnostics_<w>ms.csv of the saved WP3 results; an empty list = no figures. windows_ms: default
     compare.wp3_windows_ms (windows without results are skipped).
-    Each picked query is re-run with prototype.localize_query (setup once, events read per query) with the settings
+    Each picked query is re-run with pipeline.localize_query (setup once, events read per query) with the settings
     of the saved run (saved_run_settings); a warning is printed if its inliers or errors differ from the diagnostics
     row. Figures are saved as figures/keypoints_<w>ms_<label>.png and figures/matches_<w>ms_<label>.png in the WP3
     results folder. Returns one dict per figure pair: window_ms, label, name, t_end, same_as_saved, keypoints,
@@ -240,7 +240,7 @@ def example_figures(cfg: dict, info: dict, which=None, windows_ms=None, device: 
     if not which or not tables:
         return []
     run_cfg, top_k, seed = saved_run_settings(cfg, info)
-    ctx = prototype.setup(run_cfg, info["sequence"], device, t_range_s=None)
+    ctx = pipeline.setup(run_cfg, info["sequence"], device, t_range_s=None)
     out_dir = info["wp3_dir"] / "figures"
     out_dir.mkdir(parents=True, exist_ok=True)
     figures = []
@@ -248,7 +248,7 @@ def example_figures(cfg: dict, info: dict, which=None, windows_ms=None, device: 
         for label, i in pick_queries(diag, which):
             saved = diag.iloc[i]
             name, t_end = saved["name"], float(saved["t_end"])
-            r = prototype.localize_query(ctx, t_end - ctx["t0_gt"], w / 1000, top_k, seed)
+            r = pipeline.localize_query(ctx, t_end - ctx["t0_gt"], w / 1000, top_k, seed)
             same = int(r["row"]["num_inliers"]) == int(saved["num_inliers"]) and all(
                 np.isclose(r["row"][c], saved[c], rtol=1e-9, atol=1e-12, equal_nan=True)
                 for c in ("pos_err_m", "rot_err_deg"))

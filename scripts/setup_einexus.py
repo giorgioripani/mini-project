@@ -1,4 +1,4 @@
-"""Set up EI-Nexus for WP3 on any OS (macOS, Linux, Windows): README_WP3.md, section 4.1.
+"""Set up EI-Nexus for WP3 on any OS (macOS, Linux, Windows): src/vamr/wp3/README.md, section 4.1.
 
     python scripts/setup_einexus.py
 

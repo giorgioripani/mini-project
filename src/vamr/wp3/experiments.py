@@ -23,7 +23,7 @@ import pandas as pd
 import yaml
 
 from vamr.maps import list_maps, localization_map_name, read_run_config, resolve_map
-from vamr.wp3 import compare, prototype
+from vamr.wp3 import compare, pipeline
 from vamr.wp3.load_einexus import REPO_ROOT
 
 DEFAULT_EXPERIMENTS = Path(__file__).with_name("wp3_experiments.yaml")
@@ -192,7 +192,7 @@ def compare_test(cfg: dict, info: dict, test: dict) -> pd.DataFrame:
     record = {"test": test, "sequence": info["sequence"], "map": info["map3"].record(), "variant": info["variant"],
               "windows_ms": list(info["windows_ms"]), "wp2_results": str(info["wp2_results"]),
               "wp3_results": str(info["wp3_dir"]), "matching": cfg["matching"], "keypoints": cfg["keypoints"],
-              **prototype.code_version()}
+              **pipeline.code_version()}
     (out / "experiment.yaml").write_text(yaml.safe_dump(record, sort_keys=False))
     return table
 
@@ -206,7 +206,7 @@ def status(base_cfg: dict, exp: dict, windows_ms=None) -> pd.DataFrame:
         cfg = test_config(base_cfg, test, windows_ms)
         run = RUNS_DIR / test["wp2_run"]
         has_run = (run / "query_times.csv").exists()
-        wp3_dir = prototype.same_queries_dir(test["map"], test["wp2_run"])
+        wp3_dir = pipeline.same_queries_dir(test["map"], test["wp2_run"])
         compare_dir = compare.COMPARE_DIR / test["map"] / test["wp2_run"]
         if variant_name(cfg):
             wp3_dir, compare_dir = wp3_dir / variant_name(cfg), compare_dir / variant_name(cfg)
