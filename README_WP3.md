@@ -69,7 +69,9 @@ Per query (`src/vamr/wp3/prototype.py`, `localize_query`):
 1. **Event window.** The events of `(t_end − Δt, t_end]` are read from `events.h5` (`vamr.eds_io.load_events`), turned into EI-Nexus's 16-bin voxel grid and a mask of the pixels with events.
 2. **Event features.** EI-Nexus's event extractor (stage-1 checkpoint for MNN, stage-2 for LightGlue: they hold different extractors, D6) gives up to 1024 keypoints with 256-d descriptors, converted to hloc's convention (`conventions.einexus_to_hloc`).
 3. **Map features, option A** (once per map, cached in `outputs/wp3/<map>/map_features_sp_wp1kp.pt`). For every registered map frame: WP1's keypoints **in their stored order**, with the descriptors EI-Nexus's SuperPoint gives at those positions (`sparsify_low_resolution_descriptors`, EI-Nexus's own sampling). EI-Nexus's SuperPoint weights are byte-identical to hloc's (SHA-256 `52b67086…`), but WP1's *stored* descriptors were sampled differently (cosine ≈ 0.97, nearest neighbour preserved for only 81–93 % of keypoints), so they are recomputed (notebook E2, E5, E6). Matches index WP1's keypoints by construction.
-4. **Frame selection.** There is no image, so no NetVLAD retrieval: the event features are matched against **every registered map frame** (`matching.map_frames: all`, or a stride for coarse-to-fine), and the `top_k_frames` (10) frames with the most matches are kept. MNN is batched over frames with exactly EI-Nexus's matches (≈ 2 s per query on a laptop CPU, ≈ 1 s on a GPU).
+4. **Frame selection.** There is no image, so no NetVLAD retrieval: the event features are matched against **every registered map frame** (`matching.map_frames: all`, or a stride for coarse-to-fine), and the `top_k_frames` (10) best frames are kept. MNN is batched over frames with exactly EI-Nexus's matches (≈ 2 s per query on a laptop CPU, ≈ 1 s on a GPU). "Best" depends on `matching.rank_by`:
+   - `inliers` (default since 19 Dec): for every map frame, a PnP-RANSAC on its own 2D–3D pairs (12 px, 2000 trials); the frames with the most inliers. ≈ 1.5–3 s more per query than `matches`, much better across recordings (section 5).
+   - `matches` (the default before): the frames with the most matches. Works when map and events come from the same recording, but fails across recordings (dark, HDR): with an unfamiliar viewpoint every frame gets a similar, mostly wrong, number of matches. `verify_frames` limits the check to the first N frames by match count, but the good frames can sit far down that list, so keep `all`.
 5. **Pose.** The matches of those frames are lifted to 2D–3D pairs (`vamr.pose.lift_matches_to_3d`) and the pose is estimated with `vamr.pose.estimate_pose` (PnP-RANSAC, 12 px, fixed seed), the same functions WP2's "ours" pose uses.
 6. **Diagnostics** per query (`diagnostics_<w>ms.csv`): events, keypoints, matches, 2D–3D pairs, **match precision** (share of pairs within 5 / 12 px of the GT projection), whether the map frame closest in time is in the top K, inliers, errors, runtime.
 
@@ -134,7 +136,7 @@ outputs/wp4/compare/
 └── summary[_<variant>].csv                            all tests in one table
 ```
 
-A *variant* is a WP3 setting other than the default (MNN, top 10, all map frames), e.g. `lightglue_top10`; its results never mix with the default ones.
+A *variant* is a WP3 setting other than the default (MNN, top 10, all map frames, frames ranked by inliers), e.g. `mnn_top10_matches` or `lightglue_top10_from20`; its results never mix with the default ones.
 
 ### 4.4 Experiments
 
@@ -149,7 +151,8 @@ A *variant* is a WP3 setting other than the default (MNN, top 10, all map frames
 python scripts/run_wp3_experiments.py --status                      # what exists for every test
 python scripts/run_wp3_experiments.py --only T2_dark T5_ziggy_hdr   # some tests
 python scripts/run_wp3_experiments.py --windows 50 100              # other windows
-python scripts/run_wp3_experiments.py --matcher lightglue --only T2_dark   # a variant
+python scripts/run_wp3_experiments.py --rank-by matches             # a variant: frames ranked by number of matches
+python scripts/run_wp3_experiments.py --matcher lightglue --only T2_dark   # another variant
 python scripts/run_wp3_experiments.py --summary                     # the table of all compared tests
 ```
 
@@ -161,7 +164,7 @@ python scripts/run_wp3_experiments.py --summary                     # the table 
 | `T4_ziggy` | `ziggy_06_0-25s_N107520` (243, subset of `colmap_06_…`) | `06_ziggy_and_fuzz` | another scene |
 | `T5_ziggy_hdr` | `ziggy_hdr_07_full_N107520` (239, subset of `colmap_07_…`) | `06_ziggy_and_fuzz` | HDR lighting; map from another recording |
 
-**Needed on the PC:** the maps (`outputs/wp1/<map>/`, shared by Person 1) and the WP2 runs (`outputs/wp2/runs/`, shared by Person 3), plus the EDS sequences in `data/EDS/`. **Time** on a laptop CPU: ≈ 2.3 s per query and window with the 373-frame map, ≈ 2.7 s with the 900-frame map (4 CPU threads); the option-A map features take ≈ 1 s per map frame, once. T1–T3 use E2VID images of 30 000 events, T4–T5 Person 3's map-building runs (107 520 events, bilateral filter): compare WP2 with WP3 **within** a test.
+**Needed on the PC:** the maps (`outputs/wp1/<map>/`, shared by Person 1) and the WP2 runs (`outputs/wp2/runs/`, shared by Person 3), plus the EDS sequences in `data/EDS/`. **Time** on a laptop CPU (4 CPU threads): ≈ 3.3 s per query and window with the 373-frame map, ≈ 5.2 s with the 900-frame map (`--rank-by matches`: ≈ 2.3 / 2.7 s); the option-A map features take ≈ 1 s per map frame, once. T1–T3 use E2VID images of 30 000 events, T4–T5 Person 3's map-building runs (107 520 events, bilateral filter): compare WP2 with WP3 **within** a test.
 
 To add a test: add an entry to the YAML (a new sequence needs its map and a WP2 run of its query times), then `python scripts/run_wp3_experiments.py --only <name>`.
 
@@ -180,17 +183,17 @@ Run any of them with `python tests/<file>`; the existing tests (`test_pose`, `te
 
 ## 5. Results and how to read them
 
-The current results (18 Dec, MNN, top 10; share of queries within 5 cm / 2°; full tables in `outputs/wp4/compare/summary.csv`, figures in the notebook, step 3):
+The current results (19 Dec, MNN, top 10, frames ranked by PnP inliers; share of queries within 5 cm / 2°; full tables in `outputs/wp4/compare/summary.csv`, figures in the notebook, step 4):
 
-| Test | E2VID (WP2) | WP3 5 ms | WP3 20 ms | WP3 50 ms |
-|---|---|---|---|---|
-| T1 light, 0–10 s | 100 % | 92.9 % | 99.0 % | 100 % |
-| T2 dark, 0–10 s | 91.9 % | 42.4 % | 57.6 % | 63.6 % |
-| T3 light, 0–24 s | 93.2 % | 81.4 % | 89.5 % | 91.1 % |
-| T4 ziggy, 0–25 s | 93.8 % | 49.4 % | 80.2 % | 90.1 % |
-| T5 ziggy HDR, 0–60 s | 72.4 % | 20.1 % | 29.7 % | 30.5 % |
+| Test | E2VID (WP2) | WP3 5 ms | WP3 20 ms | WP3 50 ms | WP3 50 ms, match-count ranking (before) |
+|---|---|---|---|---|---|
+| T1 light, 0–10 s | 100 % | 100 % | 100 % | 100 % | 100 % |
+| T2 dark, 0–10 s | 91.9 % | 70.7 % | 87.9 % | **96.0 %** | 63.6 % |
+| T3 light, 0–24 s | 93.2 % | 94.9 % | 95.8 % | 95.4 % | 91.1 % |
+| T4 ziggy, 0–25 s | 93.8 % | 91.8 % | 93.8 % | 95.1 % | 90.1 % |
+| T5 ziggy HDR, 0–60 s | 72.4 % | 67.8 % | 76.6 % | **79.1 %** | 30.5 % |
 
-In normal light WP3 at 50 ms is on par with E2VID; in the dark and under HDR lighting its matches fail (match precision 2–10 % instead of 51–67 %), although the windows have as many events or more.
+WP3 at 50 ms is on par with or ahead of E2VID in every test, at ≈ 3.3–5.3 s per query (≈ 2–2.7 s with the old ranking). With the old ranking (`--rank-by matches`, results in the `mnn_top10_matches` subfolders and `summary_mnn_top10_matches.csv`; notebook step 3) WP3 failed in the dark and under HDR. **Two causes together** (notebook, step 4): in T2 and T5 the queries come from another recording than the map, so no map frame is close to the query's viewpoint (≈ 20 cm / 10°), **and** dark/HDR events give 3–4× lower match precision. Ranking frames by match count then picks the wrong ones; normal-light events with the same viewpoint gap still work (96 %).
 
 **How to read a comparison.**
 
@@ -199,6 +202,7 @@ In normal light WP3 at 50 ms is on par with E2VID; in the dark and under HDR lig
 | Poses consistently off by a small, constant amount | A missing or doubled 0.5 px shift between EI-Nexus's and hloc's conventions (`conventions.py`). |
 | Many matches, but match precision low | The matcher confuses structures across modalities (domain gap: lighting, sensor, window length), or the map descriptors were not recomputed with EI-Nexus's sampling (section 3, option A). Match **counts** are no evidence: on random input EI-Nexus still returns ≈ 180 matches (notebook E8). |
 | Match precision high, but few 2D–3D pairs | Matched map keypoints have no 3D point, or the top-K frames are poorly chosen. |
-| The map frame closest in time is rarely in the top K, and the poses are metres off | Frame selection failed (MNN counts are nearly flat across frames): try `--top-k`, `map_frames`, or LightGlue. Only meaningful when map and events come from the same recording. |
+| The map frame closest in time is rarely in the top K, and the poses are metres off | Frame selection failed (MNN counts are nearly flat across frames): check that `rank_by` is `inliers` (the default). Only meaningful when map and events come from the same recording. |
+| Low match precision, poses metres off, queries from another recording than the map | The viewpoint is far from every map frame and match counts pick wrong frames: use `rank_by: inliers`, the default (notebook, step 4). |
 | Failures concentrate in slow-motion stretches | Too few events per window: longer windows. |
 | WP3 fails where WP2 works (or vice versa) | That is the WP3 finding: where direct matching beats or loses to reconstruction. |

@@ -43,10 +43,30 @@ def wp2_runs() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["run", "sequence", "has WP2 localization"])
 
 
+def variant_name(cfg: dict) -> str | None:
+    """None for the default WP3 settings (mnn, top_k_frames 10, every map frame, frames ranked by inliers of all
+    frames), else e.g. "lightglue_top10_from20" or "mnn_top10_matches" (frames ranked by number of matches)."""
+    m = cfg["matching"]
+    rank_by = m.get("rank_by", "inliers")
+    verify = m.get("verify_frames")
+    if (m["matcher"] == "mnn" and int(m["top_k_frames"]) == 10 and m.get("map_frames", "all") in ("all", None)
+            and rank_by == "inliers" and verify in (None, "all")):
+        return None
+    name = f"{m['matcher']}_top{int(m['top_k_frames'])}"
+    if m["matcher"] == "lightglue":
+        name += f"_from{m.get('lightglue_frames') or 'all'}"
+    if rank_by == "matches":
+        name += "_matches"
+    elif verify not in (None, "all"):
+        name += f"_inliers{verify}"
+    return name if m.get("map_frames", "all") in ("all", None) else f"{name}_stride{m['map_frames']}"
+
+
 def comparison_setup(cfg: dict) -> dict:
     """Everything the comparison needs, from the compare section of the WP3 config: the WP2 run and its sequence,
     its results file, the maps (WP3: paths.map; WP2: the map its results were localized in), the GT cameras,
-    the windows, and the folders of the WP3 results and of the evaluation files."""
+    the windows, and the folders of the WP3 results and of the evaluation files (a variant's in a subfolder named
+    after it, variant_name)."""
     wp2_run = cfg["compare"]["wp2_run"]
     run = RUNS_DIR / wp2_run
     if not (run / "query_times.csv").exists():
@@ -56,12 +76,14 @@ def comparison_setup(cfg: dict) -> dict:
     wp2_results = next((run / n for n in WP2_RESULT_NAMES if (run / n).exists()), None)
     map3 = resolve_map(cfg["paths"]["map"], need=("map_frames",))
     map2 = resolve_map(localization_map_name(run, wp2_results.parent if wp2_results else None), need=())
+    variant = variant_name(cfg)  # settings other than the default: own subfolders, never mixed with the default results
     return {
         "wp2_run": wp2_run, "run_dir": run, "sequence": used["run"]["sequence"], "query_times": run / "query_times.csv",
         "wp2_results": wp2_results, "map2": map2, "map3": map3,
         "cam2": gt_camera(is_rectified(used), map2), "cam3": gt_camera(False, map3),
         "windows_ms": tuple(cfg["compare"]["wp3_windows_ms"]), "with_baseline": cfg["compare"]["with_baseline"],
-        "wp3_dir": prototype.same_queries_dir(map3.name, wp2_run), "compare_dir": COMPARE_DIR / map3.name / wp2_run,
+        "wp3_dir": prototype.same_queries_dir(map3.name, wp2_run) / (variant or ""),
+        "compare_dir": COMPARE_DIR / map3.name / wp2_run / (variant or ""), "variant": variant,
     }
 
 

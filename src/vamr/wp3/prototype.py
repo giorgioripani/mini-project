@@ -50,6 +50,8 @@ WP3_ROOT = REPO_ROOT / "outputs" / "wp3"
 OUT = WP3_ROOT / "prototype"
 MAP_FEATURES_CACHE = "map_features_sp_wp1kp.pt"
 MATCH_CHUNK_FRAMES = 64
+FRAME_CHECK_TRIALS = 2000  # RANSAC trials of the per-frame check (frame_inliers): same best frames as the default
+                            # (10000) on the tested queries, ~4x faster
 PRECISION_PX = (5.0, 12.0)  # 12 px = PnP's inlier threshold; 5 px ~ the GT/map accuracy (0.5 deg ~ 5 px here)
 
 
@@ -134,6 +136,34 @@ def map_frames_stride(cfg: dict) -> int | None:
         return None
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"matching.map_frames must be 'all' or an integer >= 1, got {value!r}")
+    return value
+
+
+def frame_ranking(cfg: dict) -> dict:
+    """matching.rank_by (inliers = geometric check per frame, frame_inliers, the default / matches = number of
+    matches, the default before 19 Dec) and matching.verify_frames (inliers only: how many frames, by number of matches, are checked;
+    null / "all" = every matched frame)."""
+    rank_by = cfg["matching"].get("rank_by", "inliers")
+    if rank_by not in ("matches", "inliers"):
+        raise ValueError(f"matching.rank_by must be 'matches' or 'inliers', got {rank_by!r}")
+    verify = cfg["matching"].get("verify_frames")
+    if verify == "all":
+        verify = None
+    if verify is not None and (isinstance(verify, bool) or not isinstance(verify, int) or verify < 1):
+        raise ValueError(f"matching.verify_frames must be 'all' or an integer >= 1, got {verify!r}")
+    return {"rank_by": rank_by, "verify_frames": verify}
+
+
+def lightglue_shortlist(cfg: dict) -> int | None:
+    """matching.lightglue_frames for matcher lightglue: N >= 1 = MNN shortlists N frames for LightGlue (rank_frames);
+    null / "all" = LightGlue on every frame (slow on a CPU). None for matcher mnn."""
+    if cfg["matching"]["matcher"] != "lightglue":
+        return None
+    value = cfg["matching"].get("lightglue_frames")
+    if value is None or value == "all":
+        return None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"matching.lightglue_frames must be 'all' or an integer >= 1, got {value!r}")
     return value
 
 
@@ -232,7 +262,10 @@ def match_mnn(ctx: dict, fe: dict, names: list[str]) -> dict[str, np.ndarray]:
     Returns {frame name: (M, 2) int64 [event kp index, map kp index]}, event kp index ascending."""
     mf, device = ctx["map_dev"], ctx["device"]
     mnn = einexus_modules(ctx["cfg"])
-    ratio, distance = ctx["matcher"].matcher.ratio_thresh, ctx["matcher"].matcher.distance_thresh
+    if ctx["cfg"]["matching"]["matcher"] == "mnn":
+        ratio, distance = ctx["matcher"].matcher.ratio_thresh, ctx["matcher"].matcher.distance_thresh
+    else:  # MNN only shortlists frames for LightGlue (rank_frames): plain mutual nearest neighbours
+        ratio = distance = None
     d0 = fe["sparse_descriptors"][0]
     n_events = d0.shape[0]
     empty = np.zeros((0, 2), dtype=np.int64)
@@ -269,12 +302,12 @@ def match_mnn(ctx: dict, fe: dict, names: list[str]) -> dict[str, np.ndarray]:
     return {name: out[name] for name in names}
 
 
-def match_frames(ctx: dict, fe: dict, names: list[str] | None = None) -> dict[str, np.ndarray]:
+def match_frames(ctx: dict, fe: dict, names: list[str] | None = None, matcher: str | None = None) -> dict[str, np.ndarray]:
     """Matches of one event window with the map frames `names` (None = every registered map frame):
     {frame name: (M, 2) [event kp index, WP1 map kp index]}. MNN: batched (match_mnn); LightGlue: EI-Nexus's
-    matcher frame by frame (match_one), with the map features already on the device."""
+    matcher frame by frame (match_one), with the map features already on the device. matcher None = the config's."""
     names = ctx["map_names"] if names is None else list(names)
-    if ctx["cfg"]["matching"]["matcher"] == "mnn":
+    if (matcher or ctx["cfg"]["matching"]["matcher"]) == "mnn":
         return match_mnn(ctx, fe, names)
     mf = ctx["map_dev"]
     return {n: match_one(ctx["matcher"], fe, {"positions": mf["frame_positions"][mf["index"][n]],
@@ -282,24 +315,60 @@ def match_frames(ctx: dict, fe: dict, names: list[str] | None = None) -> dict[st
                          ctx["device"], ctx["map_image_size"]) for n in names}
 
 
-def rank_frames(ctx: dict, fe: dict, top_k: int) -> tuple[list[str], dict[str, np.ndarray]]:
+def frame_inliers(ctx: dict, kp: np.ndarray, name: str, matches: np.ndarray, seed: int = 0) -> int:
+    """Geometric check of one map frame: PnP-RANSAC (12 px, without refinement) on the 2D-3D pairs of this frame
+    alone -> its number of inliers (0 below 6 pairs or without a pose). Correct matches agree on one pose, random
+    ones do not, so this separates the frames that really show the query's view from frames with many chance matches."""
+    if len(matches) < 6:
+        return 0
+    pairs = lift_matches_to_3d(kp, [(name, matches)], ctx["model"])
+    if len(pairs["uv"]) < 6:
+        return 0
+    options = pycolmap.AbsolutePoseEstimationOptions()
+    options.ransac.max_error = 12.0
+    options.ransac.random_seed = seed
+    options.ransac.max_num_trials = FRAME_CHECK_TRIALS
+    ret = pycolmap.estimate_absolute_pose(pairs["uv"], pairs["xyz"], ctx["cam"], options)
+    return 0 if ret is None else int(ret["num_inliers"])
+
+
+def rank_frames(ctx: dict, fe: dict, top_k: int, kp: np.ndarray | None = None,
+                seed: int = 0) -> tuple[list[str], dict[str, np.ndarray]]:
     """The top_k map frames by number of matches (ties: map-name order) and the matches of every frame matched.
     matching.map_frames all: every registered frame is matched (as before). An integer stride S (coarse-to-fine):
     every S-th frame is matched, then the frames within S of the top_k best of those, and all frames matched so far
-    are ranked. Returns (ranked names, {frame name: matches})."""
+    are ranked. With matcher lightglue and matching.lightglue_frames N: MNN (batched, on the same event features)
+    shortlists the N frames with the most matches, LightGlue matches only those (it takes ~0.3 s per frame on a CPU,
+    too slow for every frame), and the top_k are ranked by LightGlue's matches.
+    matching.rank_by inliers (needs kp, the event keypoints in hloc convention): the matched frames (all, or the
+    matching.verify_frames with the most matches) are ranked by frame_inliers instead of their number of matches;
+    ctx["last_frame_inliers"] keeps {frame: inliers} for the diagnostics.
+    Returns (ranked names, {frame name: matches}); with a shortlist, the matches are LightGlue's."""
     names, stride = ctx["map_names"], ctx["map_frames_stride"]
+    shortlist = ctx["lightglue_frames"]
+    first = "mnn" if shortlist else None
     if stride is None or stride == 1:
-        per_frame = match_frames(ctx, fe)
+        per_frame = match_frames(ctx, fe, matcher=first)
     else:
-        per_frame = match_frames(ctx, fe, names[::stride])
+        per_frame = match_frames(ctx, fe, names[::stride], matcher=first)
         best = sorted(per_frame, key=lambda n: (-len(per_frame[n]), ctx["map_dev"]["index"][n]))[:top_k]
         position = {n: i for i, n in enumerate(names)}
         near = sorted({names[j] for n in best for j in range(max(0, position[n] - stride),
                                                              min(len(names), position[n] + stride + 1))}
                       - set(per_frame), key=position.get)
-        per_frame.update(match_frames(ctx, fe, near))
+        per_frame.update(match_frames(ctx, fe, near, matcher=first))
     candidates = [n for n in names if n in per_frame]
-    return sorted(candidates, key=lambda n: -len(per_frame[n]))[:top_k], per_frame
+    if shortlist:
+        short = sorted(candidates, key=lambda n: -len(per_frame[n]))[:shortlist]
+        per_frame = match_frames(ctx, fe, short)  # LightGlue
+        candidates = [n for n in names if n in per_frame]
+    by_count = sorted(candidates, key=lambda n: -len(per_frame[n]))
+    if ctx["rank_by"] == "inliers":
+        verify = by_count if ctx["verify_frames"] is None else by_count[:ctx["verify_frames"]]
+        inliers = {n: frame_inliers(ctx, kp, n, per_frame[n], seed) for n in verify}
+        ctx["last_frame_inliers"] = inliers
+        return sorted(verify, key=lambda n: (-inliers[n], -len(per_frame[n])))[:top_k], per_frame
+    return by_count[:top_k], per_frame
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -329,6 +398,7 @@ def setup(cfg: dict, seq: str | None = None, device: str | None = None, t_range_
         "map_dev": map_features_on_device(map_feats, map_names, device),
         "image_size": event_image_size(), "map_image_size": map_image_size(the_map),
         "top_k": int(cfg["matching"]["top_k_frames"]), "map_frames_stride": map_frames_stride(cfg),
+        "lightglue_frames": lightglue_shortlist(cfg), **frame_ranking(cfg),
         "ev_net": load_event_extractor(cfg, device), "matcher": load_matcher(cfg, device),
         "cam": cam1_camera(), "gt": ground_truth(seq, gt_camera(False, the_map)),
         "events": None if t_range_s is None else load_events(seq, t0_gt + t_range_s[0] - 0.06, t0_gt + t_range_s[1]),
@@ -356,7 +426,7 @@ def localize_query(ctx: dict, t_offset_s: float, window_s: float, top_k: int | N
     fe = event_features(ctx["cfg"], ctx["ev_net"], events, ctx["device"], ctx["image_size"])
     kp = einexus_to_hloc(fe["sparse_positions"][0])
 
-    ranked, per_frame = rank_frames(ctx, fe, top_k)
+    ranked, per_frame = rank_frames(ctx, fe, top_k, kp, seed)
     pairs = lift_matches_to_3d(kp, [(n, per_frame[n]) for n in ranked], model)
 
     # GT match precision: project each pair's 3D point with the GT pose into the event camera
@@ -376,6 +446,7 @@ def localize_query(ctx: dict, t_offset_s: float, window_s: float, top_k: int | N
         "num_inliers": 0 if pose is None else pose["num_inliers"],
         "pos_err_m": pos_err, "rot_err_deg": rot_err, "runtime_s": round(time.time() - t, 1),
         "frames_matched": len(per_frame),
+        "top_frame_inliers": (ctx.get("last_frame_inliers") or {}).get(ranked[0]) if ctx["rank_by"] == "inliers" else None,
     }
     return {"row": row, "events": events, "kp": kp, "scores": fe["sparse_positions"][0][:, 2].cpu().numpy(),
             "per_frame": per_frame, "ranked": ranked, "nearest": nearest, "pairs": pairs, "pair_err_px": err,
@@ -408,7 +479,10 @@ def run_settings(ctx: dict, query_times_csv: Path, window_ms: int, top_k: int, s
     cfg = ctx["cfg"]
     return {"map": ctx["map"].record(), "sequence": ctx["seq"], "query_times": Path(query_times_csv).as_posix(),
             "window_ms": window_ms, "top_k": top_k, "seed": seed,
-            "matching": {"matcher": cfg["matching"]["matcher"], "map_frames": cfg["matching"].get("map_frames", "all")},
+            "matching": {"matcher": cfg["matching"]["matcher"], "map_frames": cfg["matching"].get("map_frames", "all"),
+                         **({"lightglue_frames": cfg["matching"].get("lightglue_frames")}
+                            if cfg["matching"]["matcher"] == "lightglue" else {}),
+                         **frame_ranking(cfg)},
             "keypoints": dict(cfg["keypoints"])}
 
 
