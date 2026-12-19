@@ -9,7 +9,7 @@ Per test (one WP2 run and one WP1 map):
   4. compare_test    both scored with the same call (vamr.wp3.compare.compare_methods) ->
                      outputs/wp4/compare/<map>/<wp2 run>/[<variant>/]: comparison.csv, errors_over_time.png, per-method
                      files, experiment.yaml (the test, the settings and the code version)
-A variant (another matcher or top_k_frames than wp3_configs.yaml's mnn / 10) keeps its WP3 results and comparison in a
+A variant (another matcher, top_k_frames or frame ranking than the default mnn / 10 / inliers) keeps its WP3 results and comparison in a
 subfolder named after it, so it never mixes with the default results.
 """
 import copy
@@ -47,13 +47,7 @@ def read_experiments(path: str | Path = DEFAULT_EXPERIMENTS) -> dict:
     return exp
 
 
-def variant_name(cfg: dict) -> str | None:
-    """None for the default WP3 settings (mnn, top_k_frames 10, every map frame), else e.g. "lightglue_top20"."""
-    m = cfg["matching"]
-    if m["matcher"] == "mnn" and int(m["top_k_frames"]) == 10 and m.get("map_frames", "all") in ("all", None):
-        return None
-    name = f"{m['matcher']}_top{int(m['top_k_frames'])}"
-    return name if m.get("map_frames", "all") in ("all", None) else f"{name}_stride{m['map_frames']}"
+variant_name = compare.variant_name  # one definition, in compare (the notebooks use it too)
 
 
 def test_config(base_cfg: dict, test: dict, windows_ms) -> dict:
@@ -169,17 +163,12 @@ def ensure_wp2(run: Path, the_map: str, sequence: str) -> Path:
 # ---------------------------------------------------------------------------------------------------------------------
 
 def setup_test(cfg: dict) -> dict:
-    """compare.comparison_setup for a test's config, with the WP3 results and the comparison of a variant in their
-    own subfolder. Stops if WP2 and WP3 would use different maps."""
+    """compare.comparison_setup for a test's config (a variant's WP3 results and comparison in their own subfolder).
+    Stops if WP2 and WP3 would use different maps."""
     info = compare.comparison_setup(cfg)
     if info["map2"].name != info["map3"].name:
         raise ValueError(f"{info['wp2_run']}: WP2 results localized in map {info['map2'].name}, WP3 uses "
                          f"{info['map3'].name}")
-    variant = variant_name(cfg)
-    if variant:
-        info["wp3_dir"] = info["wp3_dir"] / variant
-        info["compare_dir"] = info["compare_dir"] / variant
-    info["variant"] = variant
     return info
 
 

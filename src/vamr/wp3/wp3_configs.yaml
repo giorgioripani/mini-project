@@ -36,7 +36,13 @@ matching:
   matcher: mnn                    # mnn (stage-1 checkpoint) / lightglue (stage-2 checkpoint, its own event extractor)
   map_frames: all                 # all = match every registered map frame / S (integer) = coarse-to-fine: every S-th
                                   # frame, then the frames within S of the top_k_frames best ones
-  top_k_frames: 10                # K: the map frames with the most matches, whose 2D-3D pairs go to the pose
+  top_k_frames: 10                # K: the map frames whose 2D-3D pairs go to the pose
+  rank_by: inliers                # how those K frames are chosen: inliers = most PnP-RANSAC inliers of each frame on
+                                  # its own, a geometric check (default since 19 Dec) / matches = most matches (before;
+                                  # fails when the queries come from another recording than the map, notebook step 4)
+  verify_frames: all              # rank_by inliers: how many frames (with the most matches) are checked; all = every one
+  lightglue_frames: 20            # matcher lightglue only: MNN shortlists this many frames, LightGlue matches only those
+                                  # (~0.3 s per frame on a CPU); "all" = LightGlue on every frame
 
 # One WP2 vs WP3 comparison in the notebooks (WP3_notebook.ipynb C1-C3, WP3_run.ipynb). The experiments script uses
 # wp3_experiments.yaml instead.

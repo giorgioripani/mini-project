@@ -47,12 +47,42 @@ def test_subset_keeps_one_query_per_step():
 
 def test_variant_names():
     cfg = read_config()
-    cfg["matching"].update(matcher="mnn", top_k_frames=10, map_frames="all")
+    cfg["matching"].update(matcher="mnn", top_k_frames=10, map_frames="all", rank_by="inliers", verify_frames="all")
     assert ex.variant_name(cfg) is None  # the default results folder
     cfg["matching"].update(matcher="lightglue")
-    assert ex.variant_name(cfg) == "lightglue_top10"
+    cfg["matching"]["lightglue_frames"] = 20
+    assert ex.variant_name(cfg) == "lightglue_top10_from20"
+    cfg["matching"]["rank_by"] = "matches"
+    assert ex.variant_name(cfg) == "lightglue_top10_from20_matches"
+    cfg["matching"]["rank_by"] = "inliers"
     cfg["matching"].update(matcher="mnn", top_k_frames=20, map_frames=4)
     assert ex.variant_name(cfg) == "mnn_top20_stride4"
+    cfg["matching"].update(matcher="mnn", top_k_frames=10, map_frames="all", rank_by="inliers", verify_frames="all")
+    assert ex.variant_name(cfg) is None
+    cfg["matching"]["rank_by"] = "matches"
+    assert ex.variant_name(cfg) == "mnn_top10_matches"
+    cfg["matching"].update(rank_by="inliers", verify_frames=50)
+    assert ex.variant_name(cfg) == "mnn_top10_inliers50"
+
+
+def test_frame_ranking_settings():
+    from vamr.wp3.prototype import frame_ranking, lightglue_shortlist
+    cfg = read_config()
+    cfg["matching"].update(rank_by="matches", verify_frames="all")
+    assert frame_ranking(cfg) == {"rank_by": "matches", "verify_frames": None}
+    cfg["matching"].update(rank_by="inliers", verify_frames=50)
+    assert frame_ranking(cfg) == {"rank_by": "inliers", "verify_frames": 50}
+    for bad in ({"rank_by": "score"}, {"rank_by": "inliers", "verify_frames": 0}):
+        cfg["matching"].update(bad)
+        try:
+            frame_ranking(cfg)
+        except ValueError:
+            continue
+        raise AssertionError(f"accepted {bad}")
+    cfg["matching"].update(matcher="mnn", lightglue_frames=20)
+    assert lightglue_shortlist(cfg) is None
+    cfg["matching"]["matcher"] = "lightglue"
+    assert lightglue_shortlist(cfg) == 20
 
 
 def make_run(root: Path, name: str, n: int, t0: float = 100.0) -> Path:
