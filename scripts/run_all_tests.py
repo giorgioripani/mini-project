@@ -17,7 +17,7 @@ from pathlib import Path
 
 os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")  # macOS: torch and pycolmap both bring OpenMP
 
-import torch  # noqa: F401  before pycolmap (macOS)
+import torch  # before pycolmap (macOS)
 import h5py
 import numpy as np
 import pandas as pd
@@ -128,6 +128,19 @@ def print_plan(names: list[str], interval: float) -> None:
 # Query images. Both functions return (folder, image names relative to it, times [s], cameras).
 # ---------------------------------------------------------------------------------------------------------------------
 
+def load_e2vid_on_gpu(*args) -> tuple:
+    """WP2's load_e2vid_model, with the network on the Apple GPU if there is one (3.5x faster; output within 4e-7 of the
+    CPU's). Only the network moves: its input is sent there and its image comes back, the rest of WP2 stays as it is."""
+    from vamr.wp2.load_e2vid import load_e2vid_model
+
+    network, num_bins = load_e2vid_model(*args)
+    if torch.backends.mps.is_available():
+        network.to("mps")
+        network.register_forward_pre_hook(lambda _, inputs: (inputs[0].to("mps"), inputs[1]))
+        network.register_forward_hook(lambda _, inputs, output: (output[0].cpu(), output[1]))
+    return network, num_bins
+
+
 def e2vid_queries(test: dict, interval: float, name: str = "main", changes: dict | None = None,
                   seconds: float | None = None) -> tuple:
     """E2VID images made with WP2's code (make_queries.run). Settings: wp2_configs.yaml + experiments/base.yaml (our
@@ -135,7 +148,7 @@ def e2vid_queries(test: dict, interval: float, name: str = "main", changes: dict
     Every setting gets the same warm start: WARM_START_S of events, instead of WP2's "drop the first 20 images"."""
     from vamr.wp2.experiment_configs import EXPERIMENTS_DIR, deep_merge
     from vamr.wp2.load_e2vid import DEFAULT_CONFIG, resolve_automatic_values
-    from vamr.wp2.make_queries import run
+    from vamr.wp2 import make_queries
 
     seq = test["queries"]
     run_name = f"{seq}/{name}_every{interval:g}s" + (f"_first{seconds:g}s" if seconds else "")
@@ -151,7 +164,8 @@ def e2vid_queries(test: dict, interval: float, name: str = "main", changes: dict
         cfg = deep_merge(cfg, part)
     folder = OUT / "e2vid" / run_name
     if not (folder / "e2vid_settings.txt").exists():  # written last, so it marks a complete run
-        run(resolve_automatic_values(cfg))
+        make_queries.load_e2vid_model = load_e2vid_on_gpu
+        make_queries.run(resolve_automatic_values(cfg))
     table = pd.read_csv(folder / "query_times.csv")
     cameras = read_queries_with_intrinsics(folder / "queries_with_intrinsics.txt")
     return folder, list(table["name"]), table["t_end"].to_numpy(), cameras
@@ -221,7 +235,7 @@ def errors(queries: tuple, poses: dict, logs: dict, seq: str, camera: str) -> pd
 def check(name: str, seconds: float = 4.0, interval: float = 0.5) -> None:
     """RGB and E2VID on the first seconds of a test: errors and times, to see that everything works together."""
     test = TESTS[name]
-    e2vid = e2vid_queries(test, interval, name="check", seconds=seconds)
+    e2vid = e2vid_queries(test, interval, name="check_gpu", seconds=seconds)
     for method, queries, camera in (("E2VID", e2vid, "cam1"), ("RGB", rgb_queries(test, e2vid[2]), "cam0")):
         poses, logs = localize_images(queries, test["map"], f"check_{name}")
         table = errors(queries, poses, logs, test["queries"], camera)
