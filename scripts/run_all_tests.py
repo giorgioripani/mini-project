@@ -4,17 +4,33 @@ same settings and the same query times.
     python scripts/run_all_tests.py --plan                    # what would run: tests, query times, RGB frames
     python scripts/run_all_tests.py --plan --interval 0.2     # the same with one query every 0.2 s
     python scripts/run_all_tests.py --plan --only light dark  # some tests
+    python scripts/run_all_tests.py --check                   # RGB and E2VID on a few queries (a few minutes)
 
-Piece 1 of 6: the tests and their query times. Nothing is localized yet and no file is written.
+Pieces 1-2 of 6: the tests, their query times, and the localization of RGB and E2VID images with the team's code.
+Results go to outputs/final_run/ (not in git).
 """
 import argparse
 import csv
+import os
+import time
+from pathlib import Path
 
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")  # macOS: torch and pycolmap both bring OpenMP
+
+import torch  # noqa: F401  before pycolmap (macOS)
 import h5py
 import numpy as np
+import pandas as pd
+import yaml
 
-from vamr.eds_io import DATA_ROOT, load_frame_times, load_groundtruth
-from vamr.maps import resolve_map
+from vamr.eds_io import DATA_ROOT, REPO_ROOT, frame_name, load_frame_times, load_groundtruth
+from vamr.evaluation import ground_truth, pose_errors
+from vamr.maps import LOCALIZATION_FILES, resolve_map
+from vamr.pose import load_camera, localize_from_hloc_files, read_queries_with_intrinsics
+
+OUT = REPO_ROOT / "outputs" / "final_run"
+TOP_K = 10  # map frames matched per query, as in the team's pipeline
+SEED = 0    # RANSAC seed, everywhere
 
 # ---------------------------------------------------------------------------------------------------------------------
 # The tests. name -> map (folder in outputs/wp1/), query recording (folder in data/EDS/)
@@ -108,15 +124,126 @@ def print_plan(names: list[str], interval: float) -> None:
     print(f"\n{total} queries per method in total")
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Query images. Both functions return (folder, image names relative to it, times [s], cameras).
+# ---------------------------------------------------------------------------------------------------------------------
+
+def e2vid_queries(test: dict, interval: float, name: str = "main", changes: dict | None = None,
+                  seconds: float | None = None) -> tuple:
+    """E2VID images made with WP2's code (make_queries.run). Settings: wp2_configs.yaml + experiments/base.yaml (our
+    final ones) + `changes`, e.g. {"windowing": {"window_size": 30000}} for the sweeps. A finished run is reused.
+    Every setting gets the same warm start: WARM_START_S of events, instead of WP2's "drop the first 20 images"."""
+    from vamr.wp2.experiment_configs import EXPERIMENTS_DIR, deep_merge
+    from vamr.wp2.load_e2vid import DEFAULT_CONFIG, resolve_automatic_values
+    from vamr.wp2.make_queries import run
+
+    seq = test["queries"]
+    run_name = f"{seq}/{name}_every{interval:g}s" + (f"_first{seconds:g}s" if seconds else "")
+    end = usable_span(seq)[1] - load_groundtruth(seq)["t"][0]
+    cfg = yaml.safe_load(Path(DEFAULT_CONFIG).read_text())
+    for part in (yaml.safe_load((EXPERIMENTS_DIR / "base.yaml").read_text()), changes or {}, {
+        "run": {"name": run_name, "sequence": seq, "t_start": WARM_START_S, "t_end": float(min(end, seconds or end)),
+                "overwrite": True},
+        "paths": {"map": test["map"], "output_root": "outputs/final_run/e2vid"},
+        "warmup": {"num_windows": 0, "pre_roll": WARM_START_S},
+        "queries": {"mode": "fixed_interval", "interval": interval, "max_queries": None},
+    }):
+        cfg = deep_merge(cfg, part)
+    folder = OUT / "e2vid" / run_name
+    if not (folder / "e2vid_settings.txt").exists():  # written last, so it marks a complete run
+        run(resolve_automatic_values(cfg))
+    table = pd.read_csv(folder / "query_times.csv")
+    cameras = read_queries_with_intrinsics(folder / "queries_with_intrinsics.txt")
+    return folder, list(table["name"]), table["t_end"].to_numpy(), cameras
+
+
+def rgb_queries(test: dict, times: np.ndarray) -> tuple:
+    """The RGB frame closest to each time, undistorted with WP1's undistort_dataset like the map images."""
+    from vamr.wp1.undistortion import undistort_dataset
+
+    seq, the_map = test["queries"], resolve_map(test["map"])
+    idx, frame_t = nearest_rgb_frames(test, times)
+    folder = OUT / "rgb" / seq
+    (folder / "raw").mkdir(parents=True, exist_ok=True)
+    for i in idx:  # links to the frames we need: undistort_dataset does every frame of a folder
+        link = folder / "raw" / frame_name(i)
+        if not link.is_symlink():
+            link.symlink_to(DATA_ROOT / seq / "images" / link.name)
+    undistort_dataset(folder / "raw", folder)
+    if (folder / "map_camera.txt").read_text().strip() != the_map.camera_line():
+        raise ValueError(f"the undistorted RGB camera is not the camera of map {the_map.name}")
+    names = [f"undistorted/{frame_name(i)}" for i in idx]
+    return folder, names, frame_t, {name: load_camera(the_map.map_camera) for name in names}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Localization: the team's steps (scripts/localize_e2vid.py), for any set of images
+# ---------------------------------------------------------------------------------------------------------------------
+
+def localize_images(queries: tuple, map_name: str, tag: str) -> tuple[dict, dict]:
+    """SuperPoint + NetVLAD -> retrieval -> LightGlue -> PnP-RANSAC (vamr.pose). Finished features and matches are
+    reused, so an interrupted run continues. Files: <image folder>/<tag>/.
+    Returns localize_from_hloc_files' (poses, logs); the seconds per query of each step go to seconds.yaml."""
+    from hloc import pairs_from_retrieval
+    from vamr.wp1.baseline import extract_query_features, match_queries
+
+    folder, names, _, cameras = queries
+    the_map = resolve_map(map_name, need=LOCALIZATION_FILES)
+    out = folder / tag
+    out.mkdir(exist_ok=True)
+    pairs, matches, seconds = out / "pairs.txt", out / "matches.h5", {}
+
+    start = time.time()
+    root = folder / "images" if (folder / "images").is_dir() else folder  # E2VID runs keep their images in images/
+    local, global_ = extract_query_features(names, root, folder)
+    seconds["features"], start = time.time() - start, time.time()
+    pairs_from_retrieval.main(global_, pairs, TOP_K, query_list=names, db_prefix="map/", db_descriptors=the_map.global_feats)
+    seconds["retrieval"], start = time.time() - start, time.time()
+    match_queries(pairs, local, the_map.local_feats, matches)
+    seconds["matching"], start = time.time() - start, time.time()
+    poses, logs = localize_from_hloc_files(the_map.sfm_aligned, {n: cameras[n] for n in names}, pairs, local, matches,
+                                           random_seed=SEED)
+    seconds["pnp"] = time.time() - start
+    if not (out / "seconds.yaml").exists():
+        (out / "seconds.yaml").write_text(yaml.safe_dump({k: round(v / len(names), 4) for k, v in seconds.items()}))
+    return poses, logs
+
+
+def errors(queries: tuple, poses: dict, logs: dict, seq: str, camera: str) -> pd.DataFrame:
+    """Position and rotation error of every query with the team's pose_errors. camera: the camera that took the
+    queries, cam0 (RGB) or cam1 (events)."""
+    base = {name: name.split("/")[-1] for name in poses}
+    return pose_errors({base[n]: (p["R"], p["t"]) for n, p in poses.items() if p is not None},
+                       {base[n]: t for n, t in zip(queries[1], queries[2])}, ground_truth(seq, camera),
+                       {base[n]: log["num_inliers"] for n, log in logs.items()}, min_inliers=20)
+
+
+def check(name: str, seconds: float = 4.0, interval: float = 0.5) -> None:
+    """RGB and E2VID on the first seconds of a test: errors and times, to see that everything works together."""
+    test = TESTS[name]
+    e2vid = e2vid_queries(test, interval, name="check", seconds=seconds)
+    for method, queries, camera in (("E2VID", e2vid, "cam1"), ("RGB", rgb_queries(test, e2vid[2]), "cam0")):
+        poses, logs = localize_images(queries, test["map"], f"check_{name}")
+        table = errors(queries, poses, logs, test["queries"], camera)
+        table["pos_err_cm"] = 100 * table["pos_err_m"]
+        print(f"\n=== {method}, test {name}, map {test['map']}, ground truth of {camera}")
+        print(table[["name", "num_inliers", "success", "pos_err_cm", "rot_err_deg"]].round(2).to_string(index=False))
+        print("seconds per query:", (queries[0] / f"check_{name}" / "seconds.yaml").read_text().replace("\n", "  "))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plan", action="store_true", help="show the tests and their queries, and stop")
     parser.add_argument("--only", nargs="+", choices=list(TESTS), metavar="TEST", help="only these tests")
     parser.add_argument("--interval", type=float, default=INTERVAL_S, help="seconds between queries (default: %(default)s)")
+    parser.add_argument("--check", action="store_true", help="a few queries of one test (--only, default light), and stop")
     args = parser.parse_args()
-    if not args.plan:
-        parser.error("only --plan exists so far (piece 1)")
-    print_plan(args.only or list(TESTS), args.interval)
+    if args.plan:
+        print_plan(args.only or list(TESTS), args.interval)
+    elif args.check:
+        check((args.only or ["light"])[0])
+    else:
+        parser.error("only --plan and --check exist so far (pieces 1-2)")
 
 
 if __name__ == "__main__":
