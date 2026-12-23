@@ -532,7 +532,8 @@ def run_all(interval: float, seconds: float | None, only: list[str] | None) -> N
     # hloc reads its files in helper processes, and starting them takes ~45 s per job on macOS. Reading in the main
     # process is faster here; the results do not change.
     loader = torch.utils.data.DataLoader
-    torch.utils.data.DataLoader = lambda *args, **kwargs: loader(*args, **{**kwargs, "num_workers": 0})
+    start_loader = loader.__init__
+    loader.__init__ = lambda self, *args, **kwargs: start_loader(self, *args, **{**kwargs, "num_workers": 0})
     todo, failed = jobs(only), []
     for number, job in enumerate(todo, 1):
         tag = job_tag(*job)
