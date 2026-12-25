@@ -52,10 +52,12 @@ TESTS = {
     "ziggy_hdr":     {"map": "06_ziggy_and_fuzz", "queries": "07_ziggy_and_fuzz_hdr"},
     "light_control": {"map": "01_peanuts_light", "queries": "01_peanuts_light", "as_far_as": "dark"},
     "ziggy_control": {"map": "06_ziggy_and_fuzz", "queries": "06_ziggy_and_fuzz", "as_far_as": "ziggy_hdr"},
+    # the dark queries again, in the map built from E2VID images of the light recording instead of RGB images
+    "dark_event_map": {"map": "01_peanuts_light_N107520", "queries": "00_peanuts_dark"},
 }
 
-MAIN = [name for name in TESTS if "as_far_as" not in TESTS[name]]
-CONTROLS = [name for name in TESTS if name not in MAIN]
+MAIN = ["light", "dark", "running", "ziggy", "ziggy_hdr"]
+CONTROLS = ["light_control", "ziggy_control"]
 
 # E2VID sweeps on light and dark: one setting changed at a time (the final settings are the main run)
 SWEEPS = {
@@ -202,10 +204,10 @@ def rgb_queries(test: dict, times: np.ndarray) -> tuple:
         if not link.is_symlink():
             link.symlink_to(DATA_ROOT / seq / "images" / link.name)
     undistort_dataset(folder / "raw", folder)
-    if (folder / "map_camera.txt").read_text().strip() != the_map.camera_line():
+    if not the_map.e2vid and (folder / "map_camera.txt").read_text().strip() != the_map.camera_line():
         raise ValueError(f"the undistorted RGB camera is not the camera of map {the_map.name}")
     names = [f"undistorted/{frame_name(i)}" for i in idx]
-    return folder, names, frame_t, {name: load_camera(the_map.map_camera) for name in names}
+    return folder, names, frame_t, {name: load_camera(folder / "map_camera.txt") for name in names}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -482,6 +484,9 @@ def jobs(only: list[str] | None = None) -> list[tuple[str, str, str]]:
     todo += [(test, "E2VID", setting) for test in ("light", "dark") for setting in SWEEPS]
     todo += [(test, "E2VID+prior", "main") for test in MAIN]
     todo += [(test, "EI-Nexus", window) for window in ("20ms", "5ms") for test in MAIN]
+    todo += [("dark_event_map", *job) for job in (("RGB", "main"), ("E2VID", "main"), ("EI-Nexus", "50ms"))]
+    todo += [(test, "E2VID", f"duration_{ms}ms") for test in ("ziggy_hdr", "running") for ms in (5, 20, 50)]
+    todo += [(test, "EI-Nexus", "100ms") for test in ("dark", "ziggy_hdr")]
     return [job for job in todo if not only or job[0] in only]
 
 
