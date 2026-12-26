@@ -185,6 +185,32 @@ def sweep_figure(d: pd.DataFrame, out: Path, name: str, label: str, settings: di
     save(fig, out, name)
 
 
+def prior_figure(d: pd.DataFrame, timing: Path, out: Path) -> None:
+    """E2VID with NetVLAD retrieval against retrieval from the previous pose: recall, and seconds per query without
+    making the E2VID image. Pose prior = SuperPoint + matching and PnP + NetVLAD for the queries that fall back to it."""
+    t = pd.read_csv(timing).drop_duplicates(["job", "step"], keep="last").set_index(["job", "step"])["seconds_per_query"]
+    g = d[d["test"].isin(list(TESTS)) & (d["setting"] == "main")]
+    prior = g[g["method"] == "E2VID+prior"]
+    fallback = (prior["chosen_by"] == "netvlad").groupby(prior["test"]).mean()
+    recall = g.groupby(["method", "test"])["r5"].mean()
+    seconds = {"E2VID": [t[f"{x}_e2vid_main"].sum() for x in TESTS],
+               "E2VID+prior": [t[f"{x}_e2vid_main", "superpoint"] + fallback[x] * t[f"{x}_e2vid_main", "netvlad"]
+                               + t[f"{x}_e2vid+prior_main", "matching+pnp"] for x in TESTS]}
+    fig, axes = plt.subplots(2, 1, figsize=(COLUMN, 2.5), sharex=True, layout="constrained")
+    for k, (method, colour, name) in enumerate((("E2VID", "#f47230", "NetVLAD"), ("E2VID+prior", "#6a4ce2", "pose prior"))):
+        x = np.arange(len(TESTS)) + 0.4 * (k - 0.5)
+        for ax, values, form in ((axes[0], recall[method][list(TESTS)], "%.0f"), (axes[1], seconds[method], "%.1f")):
+            ax.bar_label(ax.bar(x, values, 0.37, color=colour, label=name), fmt=form, fontsize=6.5, padding=1)
+    axes[0].set(ylabel="recall [%] at\n5 cm, 2°", ylim=(0, 115), yticks=[0, 50, 100])
+    axes[1].set(ylabel="time per\nquery [s]", ylim=(0, 2.1))
+    axes[1].set_xticks(range(len(TESTS)), ["HDR" if x == "ziggy_hdr" else TESTS[x] for x in TESTS])
+    for ax in axes:
+        ax.grid(axis="x", visible=False)
+    print("pose prior, seconds per query:", {m: np.round(v, 2).tolist() for m, v in seconds.items()})
+    legend_above(fig, axes[0])
+    save(fig, out, "pose_prior")
+
+
 def summary(d: pd.DataFrame) -> pd.DataFrame:
     return d.groupby(["test", "method"]).agg(cm=("cm", "median"), deg=("deg", "median"), r5=("r5", "mean"),
                                              r10=("r10", "mean"), r25=("r25", "mean"), inliers=("num_inliers", "median"))
@@ -286,6 +312,8 @@ def main() -> None:
                  {"30k": "events_30000", "60k": "events_60000", "108k*": "main", "200k": "events_200000"})
     sweep_figure(d, args.out, "sweep_sigma", "bilateral filter σ",
                  {"0": "bilateral_0", "0.5": "bilateral_0.5", "1*": "main", "2": "bilateral_2"})
+    # 4.5 Extra work
+    prior_figure(d, args.csv.parent / "timing.csv", args.out)
     # 4.4 Failure analysis
     for test in TESTS:
         time_figure(d, args.out, test)
