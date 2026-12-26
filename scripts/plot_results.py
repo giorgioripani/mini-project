@@ -105,6 +105,38 @@ def time_figure(d: pd.DataFrame, out: Path, test: str) -> None:
     save(fig, out, f"time_{test}")
 
 
+def timeline_figure(d: pd.DataFrame, out: Path) -> None:
+    """When does each method fail? One row per method, coloured by the error of every query, with the image motion above
+    it. One column wide; Running and Ziggy are left out because almost nothing fails there."""
+    levels = {"within 5 cm, 2°": "#dfe6ec", "within 25 cm, 10°": "#f5a623", "lost": "#a3122a"}
+    colours, tests = np.array(list(levels.values())), ("light", "dark", "ziggy_hdr")
+    fig = plt.figure(figsize=(COLUMN, 2.75))
+    grid = fig.add_gridspec(3, 1, hspace=0.33)
+    for k, test in enumerate(tests):
+        g = final(d, [test]).sort_values("t_since_start")
+        motion, rows = grid[k].subgridspec(2, 1, height_ratios=[0.7, 1], hspace=0.08).subplots()
+        for row, method in enumerate(STYLE):
+            q = g[g["method"] == method]
+            level = np.where(q["r5"] > 0, 0, np.where(q["r25"] > 0, 1, 2))
+            rows.bar(q["t_since_start"], 0.86, width=0.115, bottom=row + 0.07, color=colours[level], lw=0)
+        q = g[g["method"] == "E2VID"]
+        motion.fill_between(q["t_since_start"], q["image_motion_px_s"] / 1000, color="#8a8a8a", lw=0)
+        motion.set(ylim=(0, 3), yticks=[0, 2], xticks=[])
+        rows.set(ylim=(3, 0), yticks=np.arange(3) + 0.5)
+        rows.set_yticklabels(list(STYLE), fontsize=6.5)
+        rows.tick_params(axis="y", length=0)
+        rows.tick_params(axis="x", length=2, pad=1, labelsize=6.5)
+        for ax in (motion, rows):
+            ax.set_xlim(1, q["t_since_start"].max() + 0.05)
+            ax.grid(False)
+        motion.text(0.01, 0.98, TESTS[test], transform=motion.transAxes, va="top")
+    rows.set_xlabel("time [s]", labelpad=1)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in colours]
+    fig.legend(handles, list(levels), loc="lower center", bbox_to_anchor=(0.5, 0.88), ncol=3, frameon=False, fontsize=7,
+               handlelength=1, handletextpad=0.4, columnspacing=1)
+    save(fig, out, "timeline")
+
+
 def light_figure(d: pd.DataFrame, out: Path) -> None:
     """Effect of the light alone: the control queries (normal light, near map frames hidden) against the dark / HDR
     queries, at the same distance to the map and only in slow motion, at a strict and a loose threshold."""
@@ -131,20 +163,24 @@ def light_figure(d: pd.DataFrame, out: Path) -> None:
 
 
 def motion_figure(d: pd.DataFrame, out: Path) -> None:
-    """Recall against image motion, one panel per lighting. Bins with fewer than 15 queries are left out."""
+    """Recall against image motion at a strict and a loose threshold (rows), one column per lighting. Bins with fewer
+    than 15 queries are left out."""
     lighting = {"Normal light": ["light", "running", "ziggy"], "Dark": ["dark"], "HDR": ["ziggy_hdr"]}
-    fig, axes = plt.subplots(1, 3, figsize=(COLUMN, 1.6), sharey=True, layout="constrained")
-    for ax, (name, tests) in zip(axes, lighting.items()):
+    fig, axes = plt.subplots(2, 3, figsize=(COLUMN, 2.5), sharex=True, sharey=True, layout="constrained")
+    for column, (name, tests) in enumerate(lighting.items()):
         g = final(d, tests)
         count = g[g["method"] == "RGB"].groupby("speed", observed=False).size()
-        for method, (colour, marker) in STYLE.items():
-            recall = g[g["method"] == method].groupby("speed", observed=False)["r5"].mean()[count >= 15]
-            ax.plot(recall.index.astype(int), recall, color=colour, marker=marker, label=method, clip_on=False)
-        ax.set_xticks(np.arange(0.5, len(SPEEDS) - 2), [f"{x / 1000:g}" for x in SPEEDS[1:-1]], fontsize=6.5)
-        ax.set(title=f"{name}\n(n = {count.sum()})", ylim=(20, 101), xlim=(-0.4, 4.4))
-    axes[1].set_xlabel("image motion [10³ px/s]")
-    axes[0].set_ylabel("recall at 5 cm, 2° [%]")
-    legend_above(fig, axes[0])
+        for ax, threshold in zip(axes[:, column], ("r5", "r25")):
+            for method, (colour, marker) in STYLE.items():
+                recall = g[g["method"] == method].groupby("speed", observed=False)[threshold].mean()[count >= 15]
+                ax.plot(recall.index.astype(int), recall, color=colour, marker=marker, label=method, clip_on=False)
+            ax.set_xticks(np.arange(0.5, len(SPEEDS) - 2), [f"{x / 1000:g}" for x in SPEEDS[1:-1]], fontsize=6.5)
+            ax.set(ylim=(20, 101), xlim=(-0.4, 4.4))
+        axes[0, column].set_title(name)
+    axes[1, 1].set_xlabel("image motion [10³ px/s]")
+    axes[0, 0].set_ylabel("recall [%] at\n5 cm, 2°")
+    axes[1, 0].set_ylabel("recall [%] at\n25 cm, 10°")
+    legend_above(fig, axes[0, 0])
     save(fig, out, "motion")
 
 
@@ -179,6 +215,32 @@ def sweep_figure(d: pd.DataFrame, out: Path, name: str, label: str, settings: di
     axes[1].set(ylabel="median inliers", xlabel=label, ylim=(0, 700))
     legend_above(fig, axes[0])
     save(fig, out, name)
+
+
+def prior_figure(d: pd.DataFrame, timing: Path, out: Path) -> None:
+    """E2VID with NetVLAD retrieval against retrieval from the previous pose: recall, and seconds per query without
+    making the E2VID image. Pose prior = SuperPoint + matching and PnP + NetVLAD for the queries that fall back to it."""
+    t = pd.read_csv(timing).drop_duplicates(["job", "step"], keep="last").set_index(["job", "step"])["seconds_per_query"]
+    g = d[d["test"].isin(list(TESTS)) & (d["setting"] == "main")]
+    prior = g[g["method"] == "E2VID+prior"]
+    fallback = (prior["chosen_by"] == "netvlad").groupby(prior["test"]).mean()
+    recall = g.groupby(["method", "test"])["r5"].mean()
+    seconds = {"E2VID": [t[f"{x}_e2vid_main"].sum() for x in TESTS],
+               "E2VID+prior": [t[f"{x}_e2vid_main", "superpoint"] + fallback[x] * t[f"{x}_e2vid_main", "netvlad"]
+                               + t[f"{x}_e2vid+prior_main", "matching+pnp"] for x in TESTS]}
+    fig, axes = plt.subplots(2, 1, figsize=(COLUMN, 2.5), sharex=True, layout="constrained")
+    for k, (method, colour, name) in enumerate((("E2VID", "#f47230", "NetVLAD"), ("E2VID+prior", "#6a4ce2", "pose prior"))):
+        x = np.arange(len(TESTS)) + 0.4 * (k - 0.5)
+        for ax, values, form in ((axes[0], recall[method][list(TESTS)], "%.0f"), (axes[1], seconds[method], "%.1f")):
+            ax.bar_label(ax.bar(x, values, 0.37, color=colour, label=name), fmt=form, fontsize=6.5, padding=1)
+    axes[0].set(ylabel="recall [%] at\n5 cm, 2°", ylim=(0, 115), yticks=[0, 50, 100])
+    axes[1].set(ylabel="time per\nquery [s]", ylim=(0, 2.1))
+    axes[1].set_xticks(range(len(TESTS)), ["HDR" if x == "ziggy_hdr" else TESTS[x] for x in TESTS])
+    for ax in axes:
+        ax.grid(axis="x", visible=False)
+    print("pose prior, seconds per query:", {m: np.round(v, 2).tolist() for m, v in seconds.items()})
+    legend_above(fig, axes[0])
+    save(fig, out, "pose_prior")
 
 
 def summary(d: pd.DataFrame) -> pd.DataFrame:
@@ -282,7 +344,10 @@ def main() -> None:
                  {"30k": "events_30000", "60k": "events_60000", "108k*": "main", "200k": "events_200000"})
     sweep_figure(d, args.out, "sweep_sigma", "bilateral filter σ",
                  {"0": "bilateral_0", "0.5": "bilateral_0.5", "1*": "main", "2": "bilateral_2"})
+    # 4.5 Extra work
+    prior_figure(d, args.csv.parent / "timing.csv", args.out)
     # 4.4 Failure analysis
+    timeline_figure(d, args.out)
     for test in TESTS:
         time_figure(d, args.out, test)
     print(f"figures and tables -> {args.out}")
