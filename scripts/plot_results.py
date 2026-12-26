@@ -207,6 +207,17 @@ def main_table(d: pd.DataFrame, out: Path) -> None:
     (out / "table_main.tex").write_text("\n".join(head + lines[:-1] + [r"\bottomrule", r"\end{tabular}"]) + "\n")
 
 
+def distance_table(d: pd.DataFrame, out: Path) -> None:
+    """LaTeX table: recall at 5 cm, 2 deg with the full map (close) and with the closest map frames hidden (far)."""
+    tests = ["light", "light_control", "ziggy", "ziggy_control"]
+    s = summary(final(d, tests))
+    lines = [r"\begin{tabular}{@{}lcccc@{}}", r"\toprule",
+             r" & \multicolumn{2}{c}{Light} & \multicolumn{2}{c}{Ziggy} \\", r"\cmidrule(lr){2-3}\cmidrule(l){4-5}",
+             r"Method & close & far & close & far \\", r"\midrule"]
+    lines += [f"{m} & " + " & ".join(f"{s.loc[(t, m), 'r5']:.1f}" for t in tests) + r" \\" for m in STYLE]
+    (out / "table_distance.tex").write_text("\n".join(lines + [r"\bottomrule", r"\end{tabular}"]) + "\n")
+
+
 def event_map_table(d: pd.DataFrame, out: Path) -> None:
     """LaTeX table: the dark queries in the map built from RGB images and in the one built from events."""
     tests = ["dark", "dark_event_map"]
@@ -255,6 +266,7 @@ def main() -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     d = load(args.csv)
     main_table(d, args.out)
+    distance_table(d, args.out)
     event_map_table(d, args.out)
     numbers(d, args.out)
     # 4.3 Robustness
