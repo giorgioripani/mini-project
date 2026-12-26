@@ -47,11 +47,11 @@ matching:
 # One WP2 vs WP3 comparison in the notebooks (WP3_notebook.ipynb C1-C3, WP3_run.ipynb). The experiments script uses
 # wp3_experiments.yaml instead.
 compare:
-  wp2_run: relocalization_0-10s_30000_norectification   # WP2 run folder under outputs/wp2/runs/ to compare with.
+  wp2_run: dark_full_N107520      # WP2 run folder under outputs/wp2/runs/ to compare with.
                                   # Must have WP2 localization results (localization/results_e2vid.txt or
                                   # results_ours.txt / results.txt). The notebook lists the runs on this PC.
                                   # WP3 uses paths.map, WP2 the map its run was localized in (recorded in the run)
-  wp3_windows_ms: [20, 50]        # event windows for WP3. Missing results are computed on the run's query times
+  wp3_windows_ms: [50]            # event windows for WP3. Missing results are computed on the run's query times
                                   # (outputs/wp3/<map>/same_queries_as/<wp2_run>/, resumable)
   with_baseline: true             # also show the baseline of paths.map (outputs/wp1/<map>/baseline/), if it exists
   example_queries: [first, worst] # queries shown as keypoint / match figures (WP3_run.ipynb), per window: first,

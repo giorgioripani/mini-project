@@ -1,0 +1,105 @@
+# Setup
+
+## Installation
+
+1. Install [Python 3.10](https://www.python.org/downloads/) and [git](https://git-scm.com/downloads).
+
+2. Open a terminal in the `mini-project` folder.
+
+3. Recommended: create and activate a virtual environment.
+
+   Windows:
+   ```
+   py -3.10 -m venv .venv
+   .venv\Scripts\activate
+   ```
+
+   Linux/macOS:
+   ```
+   python3.10 -m venv .venv
+   source .venv/bin/activate
+   ```
+4. Install everything:<br>
+   It can be run again safely, because it skips what is already installed.<br>
+   It can also be run from the first cell of `main_notebook.ipynb`.
+   ```
+   python files_for_main_notebook/install.py
+   ```
+
+## Data
+
+1. From the same terminal, with the environment active, open the notebook:
+   ```
+   jupyter notebook main_notebook.ipynb
+   ```
+2. In section 2, write `yes` or `no` next to each sequence.
+3. Run the two cells.
+
+| Sequence | Download size |
+|---|---|
+| 00_peanuts_dark | 975 MB |
+| 01_peanuts_light | 1.7 GB |
+| 06_ziggy_and_fuzz | 2.6 GB |
+| 07_ziggy_and_fuzz_hdr | 3.9 GB |
+| 08_peanuts_running | 4.8 GB |
+
+The files go to `data/EDS/`, and the cells can be run again safely.
+
+## Default example
+
+Without changing anything, the notebook runs from top to bottom: the map is built from `01_peanuts_light`, and the whole `00_peanuts_dark` is localized in it. The sections below explain how to change the settings.
+
+## Work package 1
+
+1. Choose the sequence and the settings in `src/vamr/wp1/wp1_configs.yaml`.
+2. Run the cell in section 3 of `main_notebook.ipynb`.
+
+The 3D map appears, and the files are saved in `outputs/wp1/<map name>/`.
+
+## Work package 2
+
+The map must already exist (section 3 of `main_notebook.ipynb`).
+
+1. Choose the sequence, the map and the settings in `src/vamr/wp2/wp2_configs.yaml`.
+2. Run the cell in section 4 of `main_notebook.ipynb`.
+
+An E2VID image appears next to the real frame, and the files are saved in `outputs/wp2/runs/<run name>/`.
+
+If you build the map again, run this section again too, with `run.overwrite: true`.
+
+## Work package 3
+
+The WP2 run must already exist (section 4 of `main_notebook.ipynb`).
+
+1. In `src/vamr/wp3/wp3_configs.yaml`, write the name of the WP2 run in `compare.wp2_run` and its map in `paths.map`, and choose the other settings.
+2. Run the cell in section 5 of `main_notebook.ipynb`.
+
+The keypoints of some events and map frames appear, and the files are saved in `outputs/wp3/<map name>/same_queries_as/<run name>/`. Results made with another map, WP2 run or settings are moved to its subfolder `old/`, and the window is run again.
+
+## RGB relocalization
+
+The map must already exist (section 3 of `main_notebook.ipynb`) and must be made from RGB frames.
+
+1. In section 6 of `main_notebook.ipynb`, choose the sequence, the map, the seconds and the stride in `RGB_FRAMES`. Use the same sequence and map as the WP2 run.
+2. Run the two cells.
+
+The number of localized frames appears, and the files are saved in `outputs/rgb/<map name>/<sequence>/`.
+
+## Comparison
+
+Sections 4, 5 and 6 of `main_notebook.ipynb` must already be done, with the same sequence and map.
+
+1. Choose the WP2 run and the WP3 windows in `src/vamr/wp3/wp3_configs.yaml` (`compare.wp2_run` and `compare.wp3_windows_ms`).
+2. Run the cell in section 7 of `main_notebook.ipynb`.
+
+The graph with the errors of the three methods appears, and the files are saved in `outputs/comparison/<map name>/<run name>/`.
+
+## Extra: map built from events
+
+Sections 4 and 5 of `main_notebook.ipynb` must already be done.
+
+1. In `src/vamr/wp1/wp1_configs.yaml`, write `e2vid_map.enabled: yes` and the folder of the E2VID images in `e2vid_map.frames_dir`, for example `data/E2VID/01_peanuts_light_N107520` (`<sequence>_N<events per image>`). If the images are missing, they are made.
+2. Run the cell in section 8 of `main_notebook.ipynb`.
+3. Write `e2vid_map.enabled: no` again before building an RGB map.
+
+The 3D map built from events appears, with a table that compares it with the RGB map. The map is saved in `outputs/wp1/<event map name>/`, and the results in `outputs/event_map/<event map name>/<run name>/`.

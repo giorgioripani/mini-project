@@ -10,7 +10,7 @@
 # =====================================================================================================================
 
 run:
-  name: relocalization_0-10s_30000_norectification_dark      # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
+  name: dark_full_N107520      # [active] run folder name: outputs/wp2/runs/<name>/ (test runs get their own name)
                                   # CHANGE THIS EVERYTIME NEW RUN WITH DIFFERENT PARAMETER INITIALIZED. WRITES NEW FOLDER WITH RESULTS
                                   # null = automatic unique name from the settings + time, e.g. N30000_0.0-10.0s_20261126-1041
   overwrite: false                # [active] false = stop with an error if outputs/wp2/runs/<name>/ already has results
@@ -21,8 +21,8 @@ run:
   # null = from the start / up to the end of the ground truth. Values outside the ground truth are clamped to it,
   # so every query can be evaluated.
   # Tip: a short span (e.g. 2-3 s) for testing, null/null for the full run.
-  t_start: 0.0                    # [active] seconds after the start of the ground truth
-  t_end: 10.0                     # [active] seconds after the start of the ground truth (here: a 10 s run)
+  t_start: null                   # [active] seconds after the start of the ground truth
+  t_end: null                     # [active] seconds after the start of the ground truth (here: a 10 s run)
 
 paths:
   calib: data/EDS/calib.yaml                                      # [active] Kalibr file, 00_calib (cam0 frames, cam1 events)
@@ -68,7 +68,7 @@ rectification:
 windowing:
   mode: fixed_events              # [active] fixed_events   = every window has window_size events
                                   # [active] fixed_duration = every window lasts window_duration seconds (empty windows skipped)
-  window_size: 30000              # [active] N events per window (mode fixed_events). Values to compare: 15000, 30000, 60000.
+  window_size: 107520              # [active] N events per window (mode fixed_events). Values to compare: 15000, 30000, 60000.
                                   # null = automatic: N = width * height * num_events_per_pixel
   num_events_per_pixel: 0.35      # [active] only used when window_size is null. 0.35 -> ~107 500 events at 640x480
                                   # (E2VID's default; chosen as ~15 000 events on a 240x180 sensor)
@@ -92,7 +92,7 @@ e2vid:
   Imax: 1.0                       # [active]
   unsharp_mask_amount: 0.3        # [active] sharpening strength (0 = off)
   unsharp_mask_sigma: 1.0         # [active] sharpening blur size, pixels
-  bilateral_filter_sigma: 0.0     # [active] edge-preserving denoising (0 = off)
+  bilateral_filter_sigma: 1.0     # [active] edge-preserving denoising (0 = off)
   hot_pixels_file: null           # [active] path to a CSV of x,y pixels to ignore, or null
 
 # ---------------------------------------------------------------------------------------------------------------------
