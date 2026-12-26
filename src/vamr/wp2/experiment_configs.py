@@ -1,5 +1,5 @@
 """
-Runs the WP2 parameter experiments of src/vamr/wp2/experiments/ on several sequences.
+Runs a WP2 parameter experiment, src/vamr/wp2/experiments/<name>.yaml, on several sequences.
 
     from vamr.wp2.experiment_configs import run_experiment_file
     run_experiment_file("<name>")                                          # every sequence listed in the file
@@ -162,10 +162,10 @@ def run_variants(cfg: dict, exp_name: str, variants: dict, dry_run: bool) -> Non
 
 def run_pose_prior(cfg: dict, exp: dict, dry_run: bool) -> None:
     """
-    WP4 pose-prior retrieval: reuses the run named by experiment.source (e.g.
-    A_window_size/window_size=107520, same sequence and span) and localizes its queries again with retrieval from the
+    WP4 pose-prior retrieval: reuses the run named by experiment.source
+    (<experiment>/<parameter>=<value>, same sequence and span) and localizes its queries again with retrieval from the
     previous pose, once per value of the swept setting. The run's own NetVLAD results ("ours" pipeline: same matching
-    and PnP) are the reference row. Results: outputs/wp2/experiments/P_pose_prior/<sequence>/<setting>=<value>/.
+    and PnP) are the reference row. Results: outputs/wp2/experiments/<name>/<sequence>/<setting>=<value>/.
     """
     from vamr.wp4.pose_prior_retrieval import localize_with_pose_prior
 

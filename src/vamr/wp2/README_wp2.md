@@ -1,7 +1,8 @@
 # WP2: event queries with E2VID (Person 3)
 
 Turns the event stream of an EDS sequence into E2VID query images, rectified into the map camera, plus their
-SuperPoint and NetVLAD features, in the formats of `README_roles.md`.
+SuperPoint and NetVLAD features, in hloc's h5 formats (one group per image name; keypoints x, y in pixels, top-left pixel
+centre = (0, 0)). Times are in seconds.
 
 ## Before the first run
 
@@ -10,7 +11,7 @@ You need, inside `mini-project/`:
 | What | Where |
 |---|---|
 | EDS sequence + calibration (00_calib) | `data/EDS/01_peanuts_light/`, `data/EDS/calib.yaml` |
-| WP1 map, chosen by name (`paths.map`) | `outputs/wp1/<map>/` with `map_camera.txt`, `map_frames.csv` (old layout: run `python scripts/migrate_maps.py --apply` once, from `mini-project/`) |
+| WP1 map, chosen by name (`paths.map`) | `outputs/wp1/<map>/` with `map_camera.txt`, `map_frames.csv` |
 | E2VID code + weights | `third_party/rpg_e2vid/` with `pretrained/E2VID_lightweight.pth.tar` |
 | Python environment | `conda activate vamr` |
 

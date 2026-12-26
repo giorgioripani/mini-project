@@ -1,8 +1,0 @@
-experiment:
-  name: D_bilateral
-  question: Does the bilateral filter also improve localization (not only SfM), and which strength is best?
-  sequences: [01_peanuts_light, 00_peanuts_dark, 08_peanuts_running]   # tuning set (README: tuning and test set)
-
-sweep:
-  parameter: e2vid.bilateral_filter_sigma   # E2VID's filter: 5 px neighbourhood, range and space sigma = 25 * value
-  values: [0.0, 0.5, 1.0, 2.0]              # 0 = off; 1.0 = current best

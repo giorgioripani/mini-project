@@ -1,5 +1,5 @@
 # =====================================================================================================================
-# Shared base of every WP2 experiment (A-E). Merged OVER src/vamr/wp2/wp2_configs.yaml; each experiment file is then
+# Shared base of every WP2 experiment. Merged OVER src/vamr/wp2/wp2_configs.yaml; each experiment file is then
 # merged over this one. Only what differs from wp2_configs.yaml is listed here.
 #
 # These are the best settings found so far (image quality test, 8 Dec 2026, 01_peanuts_light): every experiment changes

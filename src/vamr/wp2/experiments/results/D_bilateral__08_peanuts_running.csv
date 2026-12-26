@@ -1,5 +1,0 @@
-parameter,value,run,num_queries,success_rate,median_pos_err_cm,median_rot_err_deg,recall_5cm_2deg,recall_10cm_5deg,recall_25cm_10deg,n_windows,n_queries,runtime_s,s_per_window,status
-e2vid.bilateral_filter_sigma,0.0,bilateral_filter_sigma=0.0,668,1.0,2.6161313566289315,0.7746358043951218,0.9865269461077845,1.0,1.0,8762.0,668.0,339.4,0.039,ok
-e2vid.bilateral_filter_sigma,0.5,bilateral_filter_sigma=0.5,668,1.0,2.6001799177460816,0.7709151100236482,0.9850299401197605,1.0,1.0,8762.0,668.0,337.6,0.039,ok
-e2vid.bilateral_filter_sigma,1.0,bilateral_filter_sigma=1.0,668,1.0,2.6224755417153705,0.7669673460930244,0.9880239520958084,1.0,1.0,8762.0,668.0,333.1,0.038,ok
-e2vid.bilateral_filter_sigma,2.0,bilateral_filter_sigma=2.0,668,1.0,2.5917438951053104,0.7686209717571559,0.9880239520958084,1.0,1.0,8762.0,668.0,343.2,0.039,ok

@@ -2,16 +2,15 @@
 
 VAMR mini-project · group of 4 · deadline 4 January 2027 · WP3 owner: Person 4
 
-This file says **what WP3 is, how to run it and where its results are**. Read `README_roles.md` first: its rules and file formats apply here too. Progress, decisions (D1–D24) and all figures are in `src/vamr/wp3/WP3_notebook.ipynb`. All paths here are relative to `mini-project/` (the repo root), not to this folder.
+This file says **what WP3 is, how to run it and where its results are**. Conventions: times in seconds; world frame = ground-truth frame, in metres; poses world→camera ($x_{cam} = R\,X_{world} + t$); results files with one line per query, `basename qw qx qy qz tx ty tz`. Progress, decisions (D1–D24) and all figures are in `src/vamr/wp3/WP3_notebook.ipynb`. All paths here are relative to `mini-project/` (the repo root), not to this folder.
 
 **Quick start** (from `mini-project/`, in the `vamr` environment; the WP1 maps and WP2 runs of the tests must be in `outputs/`, see section 4.4):
 
 ```
 python scripts/setup_einexus.py              # once: EI-Nexus code + checkpoints (any OS)
-python tests/test_wp3_load.py                # checks the networks load
-python scripts/run_wp3_experiments.py --status
-python scripts/run_wp3_experiments.py        # every WP2 vs WP3 test (resumable), then the summary table
 ```
+
+Then run WP3 on the query times of a WP2 run with section 5 of `main_notebook.ipynb`, or with `src/vamr/wp3/WP3_run.ipynb`.
 
 ---
 
@@ -45,13 +44,13 @@ WP3:  events → voxel grid → EI-Nexus event extractor ─┐                 
 
 ---
 
-## 2. Rules (in addition to `README_roles.md`, section 2)
+## 2. Rules
 
 | Topic | Rule |
 |---|---|
 | Don't touch | WP3 does not modify anything in `src/vamr/wp1/`, `src/vamr/wp2/`, `scripts/localize_e2vid.py`, `outputs/wp1/`. It reads WP1 maps and WP2 runs; the only things it writes into a WP2 run are features and a localization in another map (section 4.4), and it moves results localized in another map to `<run>/localization_<map>/` instead of overwriting them. |
 | Shared code | `src/vamr/pose.py`, `evaluation.py`, `eds_io.py`, `maps.py`: **import, don't copy**. |
-| Code location | Library code in `src/vamr/wp3/`, runnable entry points in `scripts/`, tests in `tests/test_wp3_*.py`. |
+| Code location | Library code in `src/vamr/wp3/`, runnable entry points in `scripts/`. |
 | EI-Nexus code + weights | `third_party/EI-Nexus/` (git clone, ignored by git; `python scripts/setup_einexus.py`). The code is **GPL-3.0**: import it from `third_party/`, never copy its files into `src/vamr/`. EI-Nexus modules are imported **only** through `src/vamr/wp3/load_einexus.py`. |
 | Camera | Event keypoints stay in **raw cam1 pixels** (no rectification, as agreed for WP2 on 26 Nov); the pose uses cam1's `OPENCV` camera (cx, cy + 0.5, the same line as unrectified WP2 runs). Ground truth: **cam1**. |
 | Pixels | Keypoints in hloc convention: **(x, y)**, top-left pixel centre = (0, 0), full 640×480. EI-Nexus's `sparse_positions` are **(y, x, score)** with top-left pixel centre = (0.5, 0.5). The conversion happens in exactly one place, `src/vamr/wp3/conventions.py`: EI → hloc is `xy = pos[:, [1, 0]] - 0.5`. A forgotten swap breaks every match; a forgotten 0.5 biases every pose. |
@@ -89,7 +88,6 @@ Per query (`src/vamr/wp3/pipeline.py`, `localize_query`):
 
 ```
 python scripts/setup_einexus.py
-python tests/test_wp3_load.py
 ```
 
 The script is safe to re-run. It clones the code into `third_party/EI-Nexus` at commit `292d8fd`, downloads the two MVSEC SuperPoint checkpoints into `third_party/EI-Nexus/ckpts/` (release v1.0.0, tag `v1.0,0`) and checks their SHA-256, and copies hloc's `superpoint_v1.pth` into `torch.hub`'s cache, so the first run needs no internet. Plain Python: no `curl`, `wget` or bash.
@@ -100,7 +98,7 @@ The script is safe to re-run. It clones the code into `third_party/EI-Nexus` at 
 | `MVSEC_EI_SP_LG_ft_Stage2.pth` | 58.0 MB | its own event extractor + LightGlue fine-tuned for events ↔ SuperPoint (stage 2) | yes: matcher `lightglue` |
 | `EC_EI_SP_MNN_Stage1.pth` | 10.5 MB | event extractor trained on EC (Δt = 0.04 s, DAVIS240C) | not yet (an experiment candidate) |
 
-**Loading.** `load_einexus.py` appends (not prepends) `third_party/EI-Nexus` to `sys.path`, registers a stub for EI-Nexus's SiLK extractor (its import pulls in `pytorch_lightning` and `scikit-image`, which the SuperPoint path does not need), and loads the weights **strictly** with `weights_only=True`: any missing or unexpected key raises. Their `requirements.txt` (Linux/CUDA, PyTorch 2.2) is not used; `environment.yml` has the two extra packages, `omegaconf` and `rich`. Never edit files inside `third_party/EI-Nexus/`.
+**Loading.** `load_einexus.py` appends (not prepends) `third_party/EI-Nexus` to `sys.path`, registers a stub for EI-Nexus's SiLK extractor (its import pulls in `pytorch_lightning` and `scikit-image`, which the SuperPoint path does not need), and loads the weights **strictly** with `weights_only=True`: any missing or unexpected key raises. Their `requirements.txt` (Linux/CUDA, PyTorch 2.2) is not used; `files_for_main_notebook/requirements.txt` has the two extra packages, `omegaconf` and `rich`. Never edit files inside `third_party/EI-Nexus/`.
 
 ### 4.2 Code
 
@@ -117,7 +115,6 @@ The script is safe to re-run. It clones the code into `third_party/EI-Nexus` at 
 | `src/vamr/wp3/WP3_notebook.ipynb` | progress, decisions D1–D24, evidence and every result with figures (steps 1–4) |
 | `src/vamr/wp3/WP3_run.ipynb` | one comparison interactively, with keypoint and match figures of chosen queries |
 | `scripts/setup_einexus.py` | EI-Nexus code + checkpoints (4.1) |
-| `scripts/run_wp3_experiments.py` | runs the experiments (4.4) |
 | `scripts/wp3_diagnostics.py` | the diagnostics of notebook step 4: nearest map view, oracle frame ranking, queries with near map views hidden, events in another recording's map, world-frame offset between two maps |
 
 ### 4.3 Outputs (git-ignored)
@@ -141,21 +138,12 @@ A *variant* is a WP3 setting other than the default (MNN, top 10, all map frames
 
 ### 4.4 Experiments
 
-`src/vamr/wp3/wp3_experiments.yaml` lists the tests: a name, the WP1 map, the WP2 run whose query times (and WP2 results) are used, and optionally `subset_of` (make the WP2 run as one query every *s* seconds of a longer run). The script, per test:
+`src/vamr/wp3/wp3_experiments.yaml` lists the tests: a name, the WP1 map, the WP2 run whose query times (and WP2 results) are used, and optionally `subset_of` (make the WP2 run as one query every *s* seconds of a longer run). Per test, `src/vamr/wp3/experiments.py`:
 
 1. makes the subset run if needed (the source run is not changed);
 2. makes sure WP2 is localized **in the test's map**: if not, it extracts the query features and runs `scripts/localize_e2vid.py --map <map> --seq <sequence>`; results localized in another map are first moved to `<run>/localization_<map>/`;
 3. runs WP3 for every window (`windows_ms`, default 5 / 20 / 50 ms), only what is missing, resumable after an interruption;
 4. scores WP2, WP3 and the map's baseline with the same evaluation (`evaluate_results_file`, `min_inliers` = 20, GT camera from `vamr.maps.gt_camera`) and writes the comparison.
-
-```
-python scripts/run_wp3_experiments.py --status                      # what exists for every test
-python scripts/run_wp3_experiments.py --only T2_dark T5_ziggy_hdr   # some tests
-python scripts/run_wp3_experiments.py --windows 50 100              # other windows
-python scripts/run_wp3_experiments.py --rank-by matches             # a variant: frames ranked by number of matches
-python scripts/run_wp3_experiments.py --matcher lightglue --only T2_dark   # another variant
-python scripts/run_wp3_experiments.py --summary                     # the table of all compared tests
-```
 
 | Test | WP2 run (queries) | Map | What it tests |
 |---|---|---|---|
@@ -165,20 +153,9 @@ python scripts/run_wp3_experiments.py --summary                     # the table 
 | `T4_ziggy` | `ziggy_06_0-25s_N107520` (243, subset of `colmap_06_…`) | `06_ziggy_and_fuzz` | another scene |
 | `T5_ziggy_hdr` | `ziggy_hdr_07_full_N107520` (239, subset of `colmap_07_…`) | `06_ziggy_and_fuzz` | HDR lighting; map from another recording |
 
-**Needed on the PC:** the maps (`outputs/wp1/<map>/`, shared by Person 1) and the WP2 runs (`outputs/wp2/runs/`, shared by Person 3), plus the EDS sequences in `data/EDS/`. **Time** on a laptop CPU (4 CPU threads): ≈ 3.3 s per query and window with the 373-frame map, ≈ 5.2 s with the 900-frame map (`--rank-by matches`: ≈ 2.3 / 2.7 s); the option-A map features take ≈ 1 s per map frame, once. T1–T3 use E2VID images of 30 000 events, T4–T5 Person 3's map-building runs (107 520 events, bilateral filter): compare WP2 with WP3 **within** a test.
+**Needed on the PC:** the maps (`outputs/wp1/<map>/`, shared by Person 1) and the WP2 runs (`outputs/wp2/runs/`, shared by Person 3), plus the EDS sequences in `data/EDS/`. **Time** on a laptop CPU (4 CPU threads): ≈ 3.3 s per query and window with the 373-frame map, ≈ 5.2 s with the 900-frame map (`matching.rank_by: matches`: ≈ 2.3 / 2.7 s); the option-A map features take ≈ 1 s per map frame, once. T1–T3 use E2VID images of 30 000 events, T4–T5 Person 3's map-building runs (107 520 events, bilateral filter): compare WP2 with WP3 **within** a test.
 
-To add a test: add an entry to the YAML (a new sequence needs its map and a WP2 run of its query times), then `python scripts/run_wp3_experiments.py --only <name>`.
-
-### 4.5 Tests
-
-| File | Checks |
-|---|---|
-| `tests/test_wp3_conventions.py` | the EI-Nexus ↔ hloc conversion: round trip, a hand-made example, shapes; no EI-Nexus needed |
-| `tests/test_wp3_load.py` | both matchers load strictly and run on a random tensor; keypoints only where the mask is (± 1 px, EI-Nexus dilates it); SiLK dependencies never imported; `auto` never picks `mps`. Skipped without EI-Nexus |
-| `tests/test_wp3_config_used.py` | `config_used.yaml` keeps every window's settings, records the sequence used and the code version |
-| `tests/test_wp3_experiments.py` | the test list, query subsets, variant names, moving WP2 results localized in another map |
-
-Run any of them with `python tests/<file>`; the existing tests (`test_pose`, `test_lift`, `test_evaluation`, `test_ground_truth`) must still pass.
+To add a test: add an entry to the YAML (a new sequence needs its map and a WP2 run of its query times).
 
 ---
 
@@ -194,7 +171,7 @@ The current results (19 Dec, MNN, top 10, frames ranked by PnP inliers; share of
 | T4 ziggy, 0–25 s | 93.8 % | 91.8 % | 93.8 % | 95.1 % | 90.1 % |
 | T5 ziggy HDR, 0–60 s | 72.4 % | 67.8 % | 76.6 % | **79.1 %** | 30.5 % |
 
-WP3 at 50 ms is on par with or ahead of E2VID in every test, at ≈ 3.3–5.3 s per query (≈ 2–2.7 s with the old ranking). With the old ranking (`--rank-by matches`, results in the `mnn_top10_matches` subfolders and `summary_mnn_top10_matches.csv`; notebook step 3) WP3 failed in the dark and under HDR. **Two causes together** (notebook, step 4): in T2 and T5 the queries come from another recording than the map, so no map frame is close to the query's viewpoint (≈ 20 cm / 10°), **and** dark/HDR events give 3–4× lower match precision. Ranking frames by match count then picks the wrong ones; normal-light events with the same viewpoint gap still work (96 %).
+WP3 at 50 ms is on par with or ahead of E2VID in every test, at ≈ 3.3–5.3 s per query (≈ 2–2.7 s with the old ranking). With the old ranking (`matching.rank_by: matches`, results in the `mnn_top10_matches` subfolders and `summary_mnn_top10_matches.csv`; notebook step 3) WP3 failed in the dark and under HDR. **Two causes together** (notebook, step 4): in T2 and T5 the queries come from another recording than the map, so no map frame is close to the query's viewpoint (≈ 20 cm / 10°), **and** dark/HDR events give 3–4× lower match precision. Ranking frames by match count then picks the wrong ones; normal-light events with the same viewpoint gap still work (96 %).
 
 **How to read a comparison.**
 

@@ -1,8 +1,0 @@
-experiment:
-  name: A_window_size
-  question: How many events per window give the best localization, and does it depend on light and speed?
-  sequences: [01_peanuts_light, 00_peanuts_dark, 08_peanuts_running]   # tuning set (README: tuning and test set)
-
-sweep:
-  parameter: windowing.window_size          # fixed number of events per window (windowing.mode: fixed_events)
-  values: [30000, 60000, 107520, 200000]    # 107520 = E2VID's training density = the reference of every experiment

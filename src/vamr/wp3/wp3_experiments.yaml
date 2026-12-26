@@ -1,13 +1,12 @@
 # =====================================================================================================================
 # WP3 experiments: WP2 (E2VID + hloc) vs WP3 (EI-Nexus) on the same query times, each pair in the same WP1 map.
-# Run them with:   python scripts/run_wp3_experiments.py            (all tests; --help for options)
 #
 # One entry per test:
-#   name         short name, used in tables and on the command line (--only T2_dark)
+#   name         short name, used in tables
 #   description  what the test is for
 #   map          WP1 map by name (folder outputs/wp1/<map>/); WP2 and WP3 are both localized in it
 #   wp2_run      WP2 run folder under outputs/wp2/runs/ whose query times (and WP2 results) are used. Its
-#                config_used.yaml gives the sequence. If the run has no WP2 results localized in `map`, the script
+#                config_used.yaml gives the sequence. If the run has no WP2 results localized in `map`, ensure_wp2
 #                extracts its query features and localizes it (scripts/localize_e2vid.py); results localized in another
 #                map are first moved to <run>/localization_<that map>/.
 #   subset_of    optional: make wp2_run as a subset of another run's queries, one query every `every_s` seconds
