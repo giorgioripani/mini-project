@@ -1,4 +1,4 @@
-"""Set up EI-Nexus for WP3 on any OS (macOS, Linux, Windows): src/vamr/wp3/README.md, section 4.1.
+"""Set up EI-Nexus for WP3 on any OS (macOS, Linux, Windows).
 
     python scripts/setup_einexus.py
 
@@ -8,7 +8,7 @@ Safe to re-run: every step skips what is already there and correct.
                   another commit).
   2. checkpoints  the two MVSEC SuperPoint checkpoints into third_party/EI-Nexus/ckpts/, verified by SHA-256.
   3. SuperPoint   EI-Nexus's SuperPoint downloads superpoint_v1.pth through torch.hub the first time it is built.
-                  hloc already ships the same file (byte-identical, WP3_notebook E2), so it is copied into
+                  hloc already ships the same file (byte-identical), so it is copied into
                   torch.hub's cache, and the first run works offline, e.g. on a cluster node.
 
 Needs: git on the PATH and the `vamr` environment (torch, hloc). Pure Python otherwise (no curl, wget or bash).
@@ -98,4 +98,4 @@ if __name__ == "__main__":
     setup_code()
     setup_checkpoints()
     setup_superpoint_cache()
-    print("done. Check with: python tests/test_wp3_load.py")
+    print("done. Check with: section 5 of main_notebook.ipynb")

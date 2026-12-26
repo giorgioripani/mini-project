@@ -1,5 +1,5 @@
-"""WP3 diagnostics behind WP3_notebook.ipynb, step 4 (why WP3 failed in the dark / under HDR). Each subcommand writes
-to outputs/wp3/diagnostics/ (git-ignored), which the notebook reads:
+"""WP3 diagnostics (why WP3 failed in the dark / under HDR). Each subcommand writes
+to outputs/wp3/diagnostics/ (git-ignored):
 
     python scripts/wp3_diagnostics.py nearest-view       # U2: distance from each query to its nearest map view
     python scripts/wp3_diagnostics.py oracle             # U3: pose from the frames with the most CORRECT matches
@@ -8,7 +8,7 @@ to outputs/wp3/diagnostics/ (git-ignored), which the notebook reads:
         --seq 01_peanuts_light --query-times outputs/wp2/runs/full_0-25s_30000_norectification/query_times.csv
     python scripts/wp3_diagnostics.py frame-offset --map-a 01_peanuts_light --map-b 08_peanuts_running   # U1
 
-nearest-view and oracle read the results of the five tests (scripts/run_wp3_experiments.py, with and without
+nearest-view and oracle read the results of the five tests (with and without
 --rank-by matches). All WP3 runs use 50 ms windows and the settings of src/vamr/wp3/wp3_configs.yaml unless an option
 says otherwise. The "nearest map view" score of a query is distance / 10 cm + angle between optical axes / 10 deg to
 the map frame that minimizes it (1 = 10 cm or 10 deg away).
@@ -45,7 +45,7 @@ def short(test_name: str) -> str:
 
 
 def tests() -> list[dict]:
-    """The tests of wp3_experiments.yaml, each with the sequence of its WP2 run."""
+    """The tests of read_experiments(), each with the sequence of its WP2 run."""
     return [{**t, "sequence": pipeline.wp2_run_sequence(RUNS_DIR / t["wp2_run"] / "query_times.csv")}
             for t in read_experiments()["tests"]]
 

@@ -41,7 +41,7 @@ def write_query_times(rows, run_dir):
     path = run_dir / "query_times.csv"
     with open(path, "w", newline="") as f:  # newline="" avoids blank lines between rows on Windows
         writer = csv.writer(f)
-        writer.writerow(["name", "t_start", "t_end", "n_events"])  # header (README_roles.md format)
+        writer.writerow(["name", "t_start", "t_end", "n_events"])  # header
         for name, t_start, t_end, n_events in rows:
             writer.writerow([name, f"{t_start:.6f}", f"{t_end:.6f}", n_events])  # times with microsecond precision
 
@@ -50,7 +50,7 @@ def write_query_times(rows, run_dir):
 
 def write_e2vid_settings(configs, run_dir, num_bins, stats=None):
     """
-    Creates .txt file summarizing the parameters used to obtain the results (README deliverable e2vid_settings.txt).
+    Creates .txt file summarizing the parameters used to obtain the results (e2vid_settings.txt).
     stats (optional): dict with what happened in the run, e.g. {"n_windows": 320, "n_queries": 9, "runtime_s": 162.4};
     any keys given are listed at the end. Without stats, only the settings are written.
     """

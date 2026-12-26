@@ -1,5 +1,5 @@
 """Load EI-Nexus (github.com/ZhonghuaYi/EI-Nexus_official, GPL-3.0) from third_party/EI-Nexus
-(src/vamr/wp3/README.md, 4.1).
+(installed by scripts/setup_einexus.py).
 
 EI-Nexus is research code without an inference API. This module is the ONLY place that imports it. It
   - makes `core` (EI-Nexus's package) importable: third_party/EI-Nexus is APPENDED to sys.path, so its generic
@@ -10,7 +10,7 @@ EI-Nexus is research code without an inference API. This module is the ONLY plac
   - builds EI-Nexus's wrapper modules and loads the released checkpoints STRICTLY: any missing or unexpected key
     raises, instead of silently running a half-initialised network.
 
-Checkpoint pairing (decision D6 in WP3_notebook.ipynb): the stage-1 and stage-2 files contain DIFFERENT event
+Checkpoint pairing: the stage-1 and stage-2 files contain DIFFERENT event
 extractors, so the event extractor always comes from the checkpoint of the chosen matcher:
     matcher mnn       -> event extractor from ckpt_stage1 (MNN has no weights)
     matcher lightglue -> event extractor AND LightGlue from ckpt_stage2
@@ -65,7 +65,7 @@ def resolve_device(device: str = "auto") -> torch.device:
     Apple's GPU ("mps") is never chosen automatically, only when asked for: it gives the same poses as the CPU
     but a whole WP3 query is ~20x slower (44-56 s vs 2-2.6 s, M-series Mac, torch 2.4.1). Matching against
     every map frame is many tiny GPU calls, and one operator (aten::im2col) is not implemented on MPS at all,
-    so it falls back to the CPU (WP3_notebook.ipynb, D9)."""
+    so it falls back to the CPU."""
     if device == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
     return torch.device(device)
@@ -79,7 +79,7 @@ def _setup_imports(cfg: dict) -> None:
     root = einexus_dir(cfg)
     if not (root / "core" / "modules" / "EIM.py").exists():
         raise FileNotFoundError(
-            f"EI-Nexus not found in {root}. Clone it first (src/vamr/wp3/README.md, 4.1):\n"
+            f"EI-Nexus not found in {root}. Run `python scripts/setup_einexus.py`, or clone it:\n"
             f"  git clone https://github.com/ZhonghuaYi/EI-Nexus_official.git {cfg['paths']['einexus_dir']}")
     if str(root) not in sys.path:
         sys.path.append(str(root))  # appended, not prepended: EI-Nexus must not shadow other packages
@@ -90,14 +90,14 @@ def _setup_imports(cfg: dict) -> None:
         class SiLKModel:  # noqa: D401  same name as the real class, fails loudly if anyone builds it
             def __init__(self, *args, **kwargs):
                 raise RuntimeError("SiLK is stubbed out by vamr.wp3.load_einexus; only SuperPoint checkpoints "
-                                   "are supported (src/vamr/wp3/README.md, 4.1).")
+                                   "are supported.")
 
         stub.SiLKModel = SiLKModel
         sys.modules[SILK_MODULE] = stub
 
 
 def einexus_modules(cfg: dict) -> types.SimpleNamespace:
-    """EI-Nexus's classes and helper functions we use (src/vamr/wp3/README.md, section 3)."""
+    """EI-Nexus's classes and helper functions we use."""
     _setup_imports(cfg)
     with warnings.catch_warnings():
         # EI-Nexus's LightGlue uses torch.cuda.amp.custom_fwd, deprecated in our torch: harmless, but it fills every log
@@ -150,7 +150,7 @@ def _checkpoint(cfg: dict, key: str) -> dict:
     path = einexus_path(cfg, key)
     if not path.exists():
         raise FileNotFoundError(f"checkpoint {path} not found; download it from the EI-Nexus release "
-                                "(src/vamr/wp3/README.md, 4.1)")
+                                "with `python scripts/setup_einexus.py`")
     return torch.load(path, map_location="cpu", weights_only=True)  # weights only: nothing in the file can execute
 
 

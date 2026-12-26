@@ -77,7 +77,7 @@ def build_sfm(sfm_dir: str | Path, img_dir: str | Path, pairs: str | Path, local
 
 
 def write_map_report(model: pycolmap.Reconstruction, local_feats, report_path) -> str:
-    """map_report.txt: registered frames / total, 3D points, mean reprojection error (README_roles.md)."""
+    """map_report.txt: registered frames / total, 3D points, mean reprojection error."""
     map_names = sorted(n for n in list_h5_names(local_feats) if n.startswith("map/"))
     registered = {model.images[i].name for i in model.reg_image_ids()}
     unregistered = [n for n in map_names if n not in registered]

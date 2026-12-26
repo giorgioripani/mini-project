@@ -1,5 +1,0 @@
-parameter,value,run,num_queries,success_rate,median_pos_err_cm,median_rot_err_deg,recall_5cm_2deg,recall_10cm_5deg,recall_25cm_10deg,n_windows,n_queries,runtime_s,s_per_window,status
-windowing.window_duration,0.005,window_duration=0.005,129,1.0,1.5568608779512245,0.43659482442586894,1.0,1.0,1.0,2601.0,129.0,97.7,0.038,ok
-windowing.window_duration,0.01,window_duration=0.01,129,1.0,1.5358281159401264,0.40887721031291674,1.0,1.0,1.0,1301.0,129.0,62.7,0.048,ok
-windowing.window_duration,0.02,window_duration=0.02,127,1.0,1.5393290790777352,0.40741825230273615,1.0,1.0,1.0,651.0,127.0,43.2,0.066,ok
-windowing.window_duration,0.033,window_duration=0.033,124,1.0,1.56359686130631,0.40416522848459796,1.0,1.0,1.0,395.0,124.0,37.8,0.096,ok

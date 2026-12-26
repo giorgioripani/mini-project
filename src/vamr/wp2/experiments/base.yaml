@@ -4,7 +4,7 @@
 #
 # These are the best settings found so far (image quality test, 8 Dec 2026, 01_peanuts_light): every experiment changes
 # ONE of them and keeps the rest, so the results can be compared with each other.
-# After each sweep, update the winning value here (README: Order), so the next experiment starts from it.
+# After each sweep, update the winning value here, so the next experiment starts from it.
 # =====================================================================================================================
 
 run:

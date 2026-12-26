@@ -1,5 +1,5 @@
 """Step 5: localize the E2VID queries of a WP2 run in the WP1 map, with hloc AND with our pipeline,
-then score both against the ground truth (README_roles.md, section 5).
+then score both against the ground truth.
 
   python scripts/localize_e2vid.py --run outputs/wp2/runs/relocalization_0-10s
 
@@ -32,7 +32,7 @@ from vamr.pose import (camera_center, localize_from_hloc_files, read_queries_wit
                        write_inlier_logs, write_results)
 
 REPO = Path(__file__).resolve().parents[1]
-MATCHER_CONF = match_features.confs["superpoint+lightglue"]  # same as the map (README_roles.md)
+MATCHER_CONF = match_features.confs["superpoint+lightglue"]  # same as the map
 LOCAL_FEATS = "feats-superpoint-n4096-r1024.h5"
 GLOBAL_FEATS = "global-feats-netvlad.h5"
 

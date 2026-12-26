@@ -1,5 +1,4 @@
-"""WP3 experiments: WP2 vs WP3 on the same query times, for the tests listed in wp3_experiments.yaml.
-The functions behind scripts/run_wp3_experiments.py (and the test list of WP3_notebook.ipynb, step 3).
+"""WP3 experiments: WP2 vs WP3 on the same query times, for the tests listed in a YAML file (read_experiments).
 
 Per test (one WP2 run and one WP1 map):
   1. prepare_run     make the WP2 run as a subset of another run's queries, if the test says so (subset_of)
@@ -34,7 +33,7 @@ RESULT_FILES = ("results.txt", "results.txt_logs.pkl", "results_ours.txt", "resu
 
 
 def read_experiments(path: str | Path = DEFAULT_EXPERIMENTS) -> dict:
-    """wp3_experiments.yaml: {"windows_ms": [...], "tests": [{name, description, map, wp2_run, subset_of?}, ...]}."""
+    """The YAML file of the tests: {"windows_ms": [...], "tests": [{name, description, map, wp2_run, subset_of?}, ...]}."""
     with open(path) as f:
         exp = yaml.safe_load(f)
     names = [t["name"] for t in exp["tests"]]
@@ -47,7 +46,7 @@ def read_experiments(path: str | Path = DEFAULT_EXPERIMENTS) -> dict:
     return exp
 
 
-variant_name = compare.variant_name  # one definition, in compare (the notebooks use it too)
+variant_name = compare.variant_name  # one definition, in compare
 
 
 def test_config(base_cfg: dict, test: dict, windows_ms) -> dict:

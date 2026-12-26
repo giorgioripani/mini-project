@@ -40,6 +40,13 @@ RUN_FILES = ("feats-superpoint-n4096-r1024.h5", "global-feats-netvlad.h5", "quer
              "query_times.csv")
 
 
+def read_settings() -> dict:
+    """The settings of wp1_configs.yaml as they are written."""
+    from vamr.wp1.config import DEFAULT_CONFIG
+
+    return yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+
+
 def read_event_map() -> dict:
     """The event map of wp1_configs.yaml: name, sequence, folder of the images, and what must still be made.
 
@@ -47,13 +54,12 @@ def read_event_map() -> dict:
     and map.overwrite is false. Stops if the settings are wrong, or if the name belongs to an RGB map.
     """
     from vamr.maps import LOCALIZATION_FILES, map_dir, resolve_map
-    from vamr.wp1.config import DEFAULT_CONFIG, read_config, read_e2vid_sequence
+    from vamr.wp1.config import read_config, read_e2vid_sequence
 
-    cfg = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
-    if not cfg["e2vid_map"]["enabled"] or not cfg["e2vid_map"]["frames_dir"]:
-        raise ValueError("the map from events is not enabled: in src/vamr/wp1/wp1_configs.yaml, write "
-                         "e2vid_map.enabled: yes and the folder of the E2VID images in e2vid_map.frames_dir, for "
-                         "example data/E2VID/01_peanuts_light_N107520. Nothing was changed.")
+    cfg = read_settings()
+    if not cfg["e2vid_map"]["frames_dir"]:
+        raise ValueError("e2vid_map.frames_dir is empty: in src/vamr/wp1/wp1_configs.yaml, write the folder of the "
+                         "E2VID images, for example data/E2VID/01_peanuts_light_N107520. Nothing was changed.")
 
     images = REPO / cfg["e2vid_map"]["frames_dir"]
     has_images = images.is_dir() and any(images.iterdir())
@@ -68,8 +74,7 @@ def read_event_map() -> dict:
         name = cfg["map"]["name"] or images.name
 
     folder = map_dir(name)
-    exists = folder.is_dir() and any(path.is_file() and path.name != "config_used.yaml" for path in folder.rglob("*"))
-    if exists:
+    if run_wp1.has_map(folder):
         the_map = resolve_map(name, need=())
         if not the_map.e2vid:
             raise ValueError(f"{name} is a map made from RGB frames: change map.name in {SETTINGS}, null gives the "
@@ -157,7 +162,7 @@ def read_rgb_results(event_map: dict) -> tuple[dict, dict]:
 
 
 def make_images(event_map: dict) -> None:
-    """The E2VID images of the whole sequence, like in src/vamr/wp2/e2vid_for_colmap.ipynb.
+    """The E2VID images of the whole sequence.
 
     They are made in other folders, and get their final name only when they are complete.
     """
@@ -280,6 +285,11 @@ def run_steps(send) -> None:
     """All the steps, only what is not already there. send(key, value) reports to the notebook."""
     send("step", "Reading the settings")
     import_own_vamr()
+    if not read_settings()["e2vid_map"]["enabled"]:
+        line = ("This extra section is skipped. To run it, set e2vid_map.enabled: yes and e2vid_map.frames_dir in "
+                "src/vamr/wp1/wp1_configs.yaml.")
+        send("result", {"figure": None, "line": line, "rows": None})
+        return
     event_map = read_event_map()
     wp2_run, sequence = read_wp2_run()
     same_sequence = sequence == event_map["sequence"]
@@ -318,14 +328,16 @@ def run_steps(send) -> None:
 def run_event_map() -> None:
     """Run the steps in a separate process, showing only the current one, then show only the 3D map and the table.
 
-    If the WP2 run is from the sequence of the map, one line says why there is no table.
+    If the WP2 run is from the sequence of the map, one line says why there is no table. If e2vid_map.enabled is no,
+    show only one line that says that the section is skipped.
     """
     import pandas as pd
     import plotly.io
     from IPython.display import display
 
     result = run_in_process(__file__, "Map from events")
-    plotly.io.from_json(result["figure"]).show()
+    if result["figure"] is not None:
+        plotly.io.from_json(result["figure"]).show()
     if result["rows"] is None:
         print(result["line"])
     else:

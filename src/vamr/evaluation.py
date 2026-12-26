@@ -9,7 +9,7 @@ Typical use (after integration):
     print(format_summary(summarize(df)))
     plot_errors_over_time(df, "outputs/wp4/errors_e2vid.png")
 
-Conventions (README_roles.md):
+Conventions:
 - Results files are world->camera, `basename qw qx qy qz tx ty tz`.
 - The ground-truth callable returns camera-in-world (R_world_cam, c), like Person 2's PoseInterpolator.
 - Errors: position ||c_est - c_gt|| [m], rotation arccos((tr(R_est R_gt^T) - 1) / 2) [deg].
@@ -29,11 +29,11 @@ from scipy.spatial.transform import Rotation
 
 from vamr.pose import camera_center, qvec_to_rotmat
 
-# (position [m], rotation [deg]) thresholds for recall, as in README_roles.md
+# (position [m], rotation [deg]) thresholds for recall
 DEFAULT_THRESHOLDS = ((0.05, 2.0), (0.10, 5.0), (0.25, 10.0))
 
 # Suggested minimum number of PnP inliers for a pose to count as localized (used by
-# scripts/evaluate_queries.py). On the 01_peanuts_light baseline, poses with 5-7 inliers were off
+# scripts/localize_e2vid.py). On the 01_peanuts_light baseline, poses with 5-7 inliers were off
 # by metres, while every pose with >= 100 inliers was within 2 cm. pose_errors() itself keeps
 # min_inliers=0 by default, so existing callers are unchanged.
 DEFAULT_MIN_INLIERS = 20
@@ -135,7 +135,7 @@ def ground_truth(seq: str = "01_peanuts_light", camera: str = "cam0") -> GtPoseF
 def rotation_error_deg(R_est: np.ndarray, R_gt: np.ndarray) -> float:
     """Angle of the rotation between two rotation matrices, in degrees.
 
-    Same quantity as the README formula arccos((tr(R_est R_gt^T) - 1) / 2), computed via the
+    Same quantity as arccos((tr(R_est R_gt^T) - 1) / 2), computed via the
     rotation vector instead: arccos loses precision near 0 (a floor of ~1e-6 deg)."""
     return float(np.degrees(Rotation.from_matrix(R_est @ R_gt.T).magnitude()))
 

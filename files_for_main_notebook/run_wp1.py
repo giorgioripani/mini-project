@@ -6,8 +6,11 @@ Used by main_notebook.ipynb, with this folder in sys.path:
     run_wp1()
 
 run_wp1() runs in the notebook. It starts this file as a separate process, which runs all the steps of
-src/vamr/wp1/WP1_notebook.ipynb with run_steps() and reports to the notebook with one JSON message per line. Everything
+WP1 with run_steps() and reports to the notebook with one JSON message per line. Everything
 that the steps print goes to run_wp1.log in the map folder.
+
+If map.overwrite is false and the map is already there, nothing is built: the 3D map is shown again, with one line that
+says that it was reused. The map must be complete, and from the same sequence and kind of image (RGB or E2VID).
 """
 import json
 import os
@@ -16,10 +19,13 @@ import sys
 import traceback
 from pathlib import Path
 
+from run_wp2 import different_settings, read_record
+
 REPO = Path(__file__).resolve().parents[1]
 LOG_NAME = "run_wp1.log"
 LOG_LINES = 30
 MESSAGE = "@run_wp1 "
+NOT_COMPARED = ("map", "e2vid_map.enabled", "baseline.relocalize")
 
 
 def import_own_vamr() -> None:
@@ -54,8 +60,64 @@ def check_inputs(cfg: dict) -> None:
                 raise FileNotFoundError(f"{path} is missing. Nothing was changed.")
 
 
-def map_figure(sfm_dir: Path, html_path: Path):
-    """The interactive 3D map of WP1_notebook.ipynb, also saved as an html file."""
+def has_map(folder: Path) -> bool:
+    """True if the map folder has content, with the same rule as prepare_map_dirs() of src/vamr/wp1/config.py."""
+    return folder.is_dir() and any(path.is_file() and path.name != "config_used.yaml" for path in folder.rglob("*"))
+
+
+def missing_files(folder: Path, baseline_dir: Path) -> list[str]:
+    """The files that sections 4 to 8 read and that are not in the map folder."""
+    import pandas as pd
+    from vamr.maps import MAP_FILES
+
+    names = [MAP_FILES[key] for key in ("config_used", "map_camera", "map_frames", "local_feats", "global_feats")]
+    names += [f"{model}/{name}.bin" for model in ("sfm", MAP_FILES["sfm_aligned"])
+              for name in ("cameras", "images", "points3D")]
+    missing = [name for name in names if not (folder / name).is_file()]
+    if MAP_FILES["map_frames"] not in missing:
+        frames = [name for name in pd.read_csv(folder / MAP_FILES["map_frames"])["name"] if name.startswith("map/")]
+        lost = [name for name in frames if not (folder / MAP_FILES["images"] / name).is_file()]
+        if lost or not frames:
+            missing.append(f"{len(lost)} of the {len(frames)} map images")
+    results = ("results_query_frames.txt", "results_query_frames.txt_logs.pkl")
+    if not any(all((place / name).is_file() for name in results)
+               for place in (folder / MAP_FILES["baseline"], baseline_dir)):
+        missing.append("the baseline results")
+    return missing
+
+
+def check_existing_map(cfg: dict, folder: Path, baseline_dir: Path) -> list[str]:
+    """The lines to show for a map that is reused. Stops if it is another map, or if it is not complete."""
+    from vamr.maps import map_camera_kind
+
+    used = read_record(folder / "config_used.yaml")
+    recorded = used.get("map") or {}
+    kinds = {"cam0": "RGB frames", "cam1": "E2VID images"}
+    wanted = (cfg["map"]["sequence"], cfg["map"]["camera"])
+    found = (recorded.get("sequence", wanted[0]), map_camera_kind(used) if used else wanted[1])
+    if found != wanted:
+        raise ValueError(f"the map in {folder} was built from the {kinds[found[1]]} of {found[0]}, but "
+                         f"wp1_configs.yaml asks for the {kinds[wanted[1]]} of {wanted[0]}. Change map.name, or set "
+                         f"map.overwrite: true to delete that map and build this one. Nothing was changed.")
+    missing = missing_files(folder, baseline_dir)
+    if missing:
+        raise ValueError(f"the map in {folder} is not complete, this is missing: {', '.join(missing)}. Set "
+                         f"map.overwrite: true in wp1_configs.yaml to build it again. Nothing was changed.")
+
+    lines = [f"The map {cfg['map']['name']} already exists, so it was reused. To build it again, set "
+             f"map.overwrite: true in wp1_configs.yaml."]
+    ignored = NOT_COMPARED if cfg["e2vid_map"]["enabled"] else (*NOT_COMPARED, "e2vid_map")
+    different = different_settings(cfg, used, ignored)
+    if different is None:
+        lines.append("This map did not record its settings, so they cannot be compared with wp1_configs.yaml.")
+    elif different:
+        lines.append(f"These settings of wp1_configs.yaml are different from the ones of this map: "
+                     f"{', '.join(different)}.")
+    return lines
+
+
+def map_figure(sfm_dir: Path, html_path: Path | None = None):
+    """The interactive 3D map, also saved as an html file if html_path is given."""
     import pycolmap
     from hloc.utils import viz_3d
 
@@ -63,18 +125,25 @@ def map_figure(sfm_dir: Path, html_path: Path):
     fig = viz_3d.init_figure()
     viz_3d.plot_reconstruction(fig, model, color="rgba(255,0,0,0.5)", name="map", points_rgb=True)
     fig.update_traces(marker=dict(size=2), selector=dict(mode="markers"))
-    html_path.parent.mkdir(parents=True, exist_ok=True)
-    fig.write_html(html_path)
+    if html_path is not None:
+        html_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.write_html(html_path)
     return fig
 
 
 def run_steps(send) -> None:
-    """All the steps of WP1_notebook.ipynb, in the same order. send(key, value) reports to the notebook."""
+    """All the steps of WP1. send(key, value) reports to the notebook."""
     send("step", "Reading the settings")
     import_own_vamr()
-    from vamr.wp1.config import prepare_map_dirs, read_config
+    from vamr.wp1.config import map_dirs, prepare_map_dirs, read_config
 
     cfg = read_config()
+    folder, baseline_folder = map_dirs(cfg)
+    if has_map(folder) and not cfg["map"]["overwrite"]:
+        send("lines", check_existing_map(cfg, folder, baseline_folder))
+        send("step", "3D map")
+        send("figure", map_figure(folder / "sfm").to_json())
+        return
     check_inputs(cfg)
     wp1, baseline_dir = prepare_map_dirs(cfg)
     log_path = wp1 / LOG_NAME
@@ -185,7 +254,7 @@ def run_steps(send) -> None:
 def main() -> int:
     """The separate process. Its messages keep the original output, also after the steps are sent to the log."""
     with os.fdopen(os.dup(1), "w", encoding="utf-8") as channel:
-        def send(key: str, value: str) -> None:
+        def send(key: str, value) -> None:
             channel.write(MESSAGE + json.dumps({key: value}) + "\n")
             channel.flush()
 
@@ -207,6 +276,7 @@ def last_lines(text: str) -> str:
 def run_wp1() -> None:
     """Run WP1 in a separate process, showing only the current step, then show only the interactive 3D map.
 
+    If the map was reused, one or two lines above it say so.
     If a step fails, print the last lines of the log and raise RuntimeError.
     """
     import plotly.io
@@ -244,6 +314,8 @@ def run_wp1() -> None:
         elif "error" not in state:
             print(last_lines("".join(other_output)))
         raise RuntimeError(f'Work package 1 stopped at the step "{state.get("step", "start")}". {reason}')
+    for line in state.get("lines", []):
+        print(line)
     plotly.io.from_json(state["figure"]).show()
 
 

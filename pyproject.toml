@@ -1,7 +1,7 @@
 # Makes our own code (src/vamr) importable as `vamr` from anywhere, e.g.
 #   from vamr.eds_io import PoseInterpolator
-# It is installed in editable mode by environment.yml (`-e .`), so edits take effect without reinstalling.
-# Dependencies are managed in environment.yml, not here.
+# It is installed in editable mode by files_for_main_notebook/install.py, so edits take effect without reinstalling.
+# Dependencies are managed in files_for_main_notebook/requirements.txt, not here.
 [build-system]
 requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"

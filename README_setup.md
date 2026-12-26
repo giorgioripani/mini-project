@@ -1,5 +1,7 @@
 # Setup
 
+`main_notebook.ipynb` shows that the pipeline works. Its results are not the exact numbers of the report: for those, see [Numbers and figures of the report](#numbers-and-figures-of-the-report).
+
 ## Installation
 
 1. Install [Python 3.10](https://www.python.org/downloads/) and [git](https://git-scm.com/downloads).
@@ -47,7 +49,7 @@ The files go to `data/EDS/`, and the cells can be run again safely.
 
 ## Default example
 
-Without changing anything, the notebook runs from top to bottom: the map is built from `01_peanuts_light`, and the whole `00_peanuts_dark` is localized in it. The sections below explain how to change the settings.
+Without changing anything, "Run All" runs the notebook from top to bottom: the map is built from `01_peanuts_light`, and the whole `00_peanuts_dark` is localized in it. It can be run again: what already exists is reused. The sections below explain how to change the settings.
 
 ## Work package 1
 
@@ -55,6 +57,8 @@ Without changing anything, the notebook runs from top to bottom: the map is buil
 2. Run the cell in section 3 of `main_notebook.ipynb`.
 
 The 3D map appears, and the files are saved in `outputs/wp1/<map name>/`.
+
+If the map already exists, it is only shown. To build it again, set `map.overwrite: true`.
 
 ## Work package 2
 
@@ -65,7 +69,7 @@ The map must already exist (section 3 of `main_notebook.ipynb`).
 
 An E2VID image appears next to the real frame, and the files are saved in `outputs/wp2/runs/<run name>/`.
 
-If you build the map again, run this section again too, with `run.overwrite: true`.
+If the run already exists, only the figure is shown. To run it again, set `run.overwrite: true`: this is needed after building the map again.
 
 ## Work package 3
 
@@ -96,6 +100,8 @@ The graph with the errors of the three methods appears, and the files are saved 
 
 ## Extra: map built from events
 
+This section is skipped if `e2vid_map.enabled` is `no`, as it is by default.
+
 Sections 4 and 5 of `main_notebook.ipynb` must already be done.
 
 1. In `src/vamr/wp1/wp1_configs.yaml`, write `e2vid_map.enabled: yes` and the folder of the E2VID images in `e2vid_map.frames_dir`, for example `data/E2VID/01_peanuts_light_N107520` (`<sequence>_N<events per image>`). If the images are missing, they are made.
@@ -103,3 +109,17 @@ Sections 4 and 5 of `main_notebook.ipynb` must already be done.
 3. Write `e2vid_map.enabled: no` again before building an RGB map.
 
 The 3D map built from events appears, with a table that compares it with the RGB map. The map is saved in `outputs/wp1/<event map name>/`, and the results in `outputs/event_map/<event map name>/<run name>/`.
+
+## Numbers and figures of the report
+
+The numbers and figures of the report come from three scripts, not from the notebook. They need the data and the maps `01_peanuts_light`, `08_peanuts_running`, `06_ziggy_and_fuzz` and `01_peanuts_light_N107520` in `outputs/wp1/`.
+
+```
+python scripts/run_all_tests.py --plan     # only shows what would run
+python scripts/run_all_tests.py --quick    # every step on a few queries
+python scripts/run_all_tests.py            # the full run
+python scripts/plot_results.py
+python scripts/plot_failures.py
+```
+
+The full run is long. If it stops, start it again and it continues. The results are saved in `outputs/final_run/`, and the figures in `outputs/final_run/report/`.

@@ -1,5 +1,5 @@
 """
-Baseline (README_roles.md, Person 2): the held-out real frames of WP1 localized in the aligned map
+Baseline (Person 2): the held-out real frames of WP1 localized in the aligned map
 with hloc, the same way the event queries are localized in WP2.
 
 Steps: SuperPoint + NetVLAD on the held-out frames (same configs as the map), NetVLAD retrieval of

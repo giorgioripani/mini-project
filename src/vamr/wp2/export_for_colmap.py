@@ -44,7 +44,7 @@ def colmap_config(configs: dict, sequence: str, window_size: int, t_start: float
           span warm up its memory (if the sequence has events there)
         - t_start / t_end: seconds after the first ground-truth time; None / None = the whole sequence
         - no enhancement, no query cap, no sweep
-        - E2VID post-processing fixed to the best settings of image_quality_test.ipynb (01_peanuts_light, mini SfM):
+        - E2VID post-processing fixed to the best settings of the image quality test (01_peanuts_light, mini SfM):
           unsharp 0.3, automatic contrast, bilateral filter sigma 1.0 (wp2_configs.yaml is not changed)
     """
     cfg = copy.deepcopy(configs)

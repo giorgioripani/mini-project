@@ -1,12 +1,12 @@
 """The WP3 pipeline: localize the event camera from a window of events with EI-Nexus, without a reconstructed image.
 
     events (cam1, raw) -> EI-Nexus voxel grid + mask -> event keypoints (stage-1 extractor)
-    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A, src/vamr/wp3/README.md section 3), all registered map frames
+    map: WP1 keypoints + EI-Nexus SuperPoint descriptors (option A), all registered map frames
     MNN (or LightGlue) against the map frames -> the top-K frames by PnP inliers per frame (matching.rank_by)
     -> vamr.pose.lift_matches_to_3d -> vamr.pose.estimate_pose (cam1 OPENCV camera) -> errors vs cam1 GT
 
 Entry points: setup() once, then localize_query() per query; run_on_query_times() for all query times of a WP2 run
-(what scripts/run_wp3_experiments.py and the notebooks use); run() is the first prototype run of WP3_notebook (P1)
+(what main_notebook.ipynb uses); run() is the first prototype run
 and writes to outputs/wp3/prototype/.
 
 Diagnostics per query (so a failure can be explained):
@@ -174,7 +174,7 @@ def lightglue_shortlist(cfg: dict) -> int | None:
 
 def map_features_option_a(cfg: dict, names: list[str], device, cache: Path | None = None) -> dict:
     """{map name: {"positions" (N,3) EI convention, "descriptors" (N,256), "n": N}}; WP1's keypoints in WP1's
-    order, descriptors re-sampled with EI-Nexus's own function (validated in WP3_notebook E5). Cached once per map
+    order, descriptors re-sampled with EI-Nexus's own function (validated). Cached once per map
     (cache None = outputs/wp3/<paths.map>/map_features_sp_wp1kp.pt), re-read when it exists."""
     the_map = wp1_map(cfg)
     cache = map_features_cache(cfg) if cache is None else Path(cache)

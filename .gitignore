@@ -13,7 +13,7 @@ third_party/
 *.pth
 *.pth.tar
 
-# hloc's code, cloned here by pip (editable install from environment.yml); not our code
+# hloc's code, cloned here by pip (editable install from files_for_main_notebook/requirements.txt); not our code
 src/hloc/
 
 # Python cache (created automatically when code runs)

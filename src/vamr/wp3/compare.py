@@ -1,4 +1,5 @@
-"""WP3 vs WP2 (and the real-frame baseline) on the same query times: the functions behind src/vamr/wp3/WP3_run.ipynb.
+"""WP3 vs WP2 (and the real-frame baseline) on the same query times: the functions behind section 5 of
+main_notebook.ipynb.
 
     from vamr.wp3.load_einexus import read_config
     from vamr.wp3 import compare
@@ -9,7 +10,7 @@
     figures = compare.example_figures(cfg, info)    # keypoint / match figures of a few queries (compare.example_queries)
     compare.plot_errors_over_time(per_query)
 
-Same rules as WP3_notebook.ipynb (C1, D17): every method scored with vamr.evaluation.evaluate_results_file,
+Every method scored with vamr.evaluation.evaluate_results_file,
 min_inliers = 20, GT camera from vamr.maps.gt_camera (cam1 for WP3 and unrectified E2VID or an E2VID map).
 WP3 results: outputs/wp3/<paths.map>/same_queries_as/<wp2 run>/ (example figures in its figures/); evaluation files:
 outputs/wp4/compare/<paths.map>/<wp2 run>/.
@@ -119,7 +120,7 @@ def compare_methods(cfg: dict, info: dict) -> tuple[pd.DataFrame, dict[str, pd.D
     runs = []
     if info["wp2_results"] is None:
         print(f"no WP2 localization results in {info['run_dir']}: run the WP2 localization on it first "
-              f"(WP2 notebook or scripts/localize_e2vid.py)")
+              f"(section 4 of main_notebook.ipynb or scripts/localize_e2vid.py)")
     else:
         runs.append((f"WP2 E2VID ({info['wp2_results'].relative_to(info['run_dir'])})", info["wp2_results"], queries,
                      info["cam2"], info["sequence"], "wp2", info["map2"].name))

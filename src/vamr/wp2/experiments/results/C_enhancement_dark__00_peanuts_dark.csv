@@ -1,4 +1,0 @@
-parameter,value,run,num_queries,success_rate,median_pos_err_cm,median_rot_err_deg,recall_5cm_2deg,recall_10cm_5deg,recall_25cm_10deg,n_windows,n_queries,runtime_s,s_per_window,status
-enhancement.method,none,method=none,129,1.0,1.5417201997041319,0.41824869467417264,1.0,1.0,1.0,2137.0,129.0,91.2,0.043,ok
-enhancement.method,clahe,method=clahe,129,1.0,1.5377819246101767,0.4183630478460439,1.0,1.0,1.0,2137.0,129.0,87.2,0.041,ok
-enhancement.method,hist_eq,method=hist_eq,129,1.0,1.5023900386470395,0.4077787129398322,1.0,1.0,1.0,2137.0,129.0,89.5,0.042,ok

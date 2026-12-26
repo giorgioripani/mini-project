@@ -1,6 +1,6 @@
 """From 2D-3D pairs to camera poses.
 
-Conventions (README_roles.md, section 2):
+Conventions:
 - Poses are world->camera:  x_cam = R @ X_world + t.  Camera centre c = -R.T @ t.
 - Pixel coordinates passed to PnP use the COLMAP convention: the centre of the top-left pixel
   is (0.5, 0.5). hloc's h5 keypoints use (0, 0), so add 0.5 before calling estimate_pose.
@@ -98,7 +98,7 @@ def qvec_to_rotmat(qvec) -> np.ndarray:
 
 
 def write_results(poses: dict[str, dict | None], path: str | Path) -> None:
-    """Write poses in the results format (README_roles.md, section 3), same as hloc:
+    """Write poses in the results format, same as hloc:
     one line per query `basename qw qx qy qz tx ty tz`, world->camera.
 
     Args:
@@ -182,7 +182,7 @@ def lift_matches_to_3d(
 
 
 # ---------------------------------------------------------------------------------------------
-# Full localization from hloc's files ("pipeline B" in README_roles.md, section 5)
+# Full localization from hloc's files ("pipeline B" of scripts/localize_e2vid.py)
 # ---------------------------------------------------------------------------------------------
 
 def localize_from_hloc_files(

@@ -1,4 +1,4 @@
-"""Small plotting helpers for WP3 (event windows, keypoints, matches). Used by WP3_notebook.ipynb and WP3_run.ipynb
+"""Small plotting helpers for WP3 (event windows, keypoints, matches). Used by main_notebook.ipynb
 (through compare.example_figures).
 
 All keypoints are in hloc convention (x, y), top-left pixel centre = (0, 0) (see conventions.py).

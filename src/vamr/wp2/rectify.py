@@ -195,7 +195,7 @@ def load_map_camera(map_camera_path: str | Path) -> tuple[NDArray, int, int]:
 def rectification_from_config(configs: dict) -> dict[str, NDArray]:
     """
     Everything needed to rectify events, from the paths in wp2_configs.yaml: {"map_x", "map_y", "valid"}.
-    Build once (notebook / run setup) and pass it on.
+    Build once (run setup) and pass it on.
     The map camera is the one of the map paths.map. RGB map (cam0): undistortion + rotation cam1 -> cam0 + projection
     with map_camera.txt. E2VID map (cam1): its map camera is the undistorted event camera, so no rotation (identity),
     only undistortion + projection with map_camera.txt.

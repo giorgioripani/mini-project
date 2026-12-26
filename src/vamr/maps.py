@@ -127,12 +127,12 @@ def resolve_map(name: str | None = None, need=("map_camera",)) -> Map:
     available = ", ".join(list_maps()) or "none"
     if not folder.is_dir():
         raise FileNotFoundError(f"map {name!r} not found: no folder {folder}. Maps available in {MAPS_ROOT}: "
-                                f"{available}. (Old layout? Run `python scripts/migrate_maps.py --apply` from mini-project/.)")
+                                f"{available}. (Build it with section 3 of main_notebook.ipynb.)")
     config_path = folder / MAP_FILES["config_used"]
     if not config_path.is_file():
         raise FileNotFoundError(f"map {name!r}: {config_path} is missing, so it is unknown whether it is an RGB or an "
-                                f"E2VID map. Maps available: {available}. (Old map? Run "
-                                f"`python scripts/migrate_maps.py --apply` from mini-project/.)")
+                                f"E2VID map. Maps available: {available}. (Build it again "
+                                f"with section 3 of main_notebook.ipynb and map.overwrite: true.)")
     with open(config_path) as file:
         config = yaml.safe_load(file) or {}
     missing = [MAP_FILES[key] for key in need if not (folder / MAP_FILES[key]).exists()]
@@ -177,7 +177,7 @@ def run_map_name(run_config: dict) -> str:
 def localization_map_name(run_dir: str | Path, results_dir: str | Path | None = None) -> str:
     """
     The map the results of a WP2 run were localized in: map.name of localization_used.yaml in results_dir (the folder
-    of the results file; None = the run folder), written by scripts/localize_e2vid.py and the WP2 notebook, else the
+    of the results file; None = the run folder), written by scripts/localize_e2vid.py, else the
     map the run's queries were made with (run_map_name).
     """
     path = Path(results_dir or run_dir) / "localization_used.yaml"

@@ -1,9 +1,9 @@
 """
-Runs the WP2 parameter experiments of src/vamr/wp2/experiments/ (README.md there) on several sequences.
+Runs the WP2 parameter experiments of src/vamr/wp2/experiments/ on several sequences.
 
     from vamr.wp2.experiment_configs import run_experiment_file
-    run_experiment_file("A_window_size")                                   # every sequence listed in the file
-    run_experiment_file("A_window_size", ["01_peanuts_light"], t_start=10, t_end=20, dry_run=True)
+    run_experiment_file("<name>")                                          # every sequence listed in the file
+    run_experiment_file("<name>", ["01_peanuts_light"], t_start=10, t_end=20, dry_run=True)
 
 Settings of one run = wp2_configs.yaml <- experiments/base.yaml <- experiments/<name>.yaml (later files win), plus,
 per sequence: run.sequence, the sequence's WP1 map (outputs/wp1/<sequence>/) and the output folder
@@ -42,7 +42,7 @@ def deep_merge(base: dict, override: dict) -> dict:
 
 
 def experiment_path(name: str | Path) -> Path:
-    """'A_window_size' or a path -> the experiment's yaml file."""
+    """'<name>' or a path -> the experiment's yaml file."""
     path = Path(name)
     return path if path.suffix == ".yaml" else EXPERIMENTS_DIR / f"{name}.yaml"
 
@@ -95,7 +95,7 @@ def run_experiment_file(name: str | Path, sequences: list[str] | None = None, t_
     """
     if "wp1_map" not in inspect.getsource(sweep.localize_and_evaluate):
         raise RuntimeError("sweep.py does not pass paths.wp1_map to the localization yet: every sequence would be "
-                           "localized in outputs/wp1/. Update sweep.localize_and_evaluate first (README.md).")
+                           "localized in outputs/wp1/. Update sweep.localize_and_evaluate first.")
     exp = yaml.safe_load(experiment_path(name).read_text())["experiment"]
     sequences = sequences or exp["sequences"]
     print(f"{exp['name']}: {exp['question']}")
@@ -134,7 +134,7 @@ def run_experiment_file(name: str | Path, sequences: list[str] | None = None, t_
 
 def run_variants(cfg: dict, exp_name: str, variants: dict, dry_run: bool) -> None:
     """
-    Experiments with `variants:` instead of a sweep (e.g. V_validation): each variant is a set of settings merged over
+    Experiments with `variants:` instead of a sweep: each variant is a set of settings merged over
     the experiment's settings, run once (run -> features -> localization -> evaluation) in
     outputs/wp2/experiments/<experiment>/<sequence>/<variant>/. One row per variant in the results table.
     """
@@ -162,7 +162,7 @@ def run_variants(cfg: dict, exp_name: str, variants: dict, dry_run: bool) -> Non
 
 def run_pose_prior(cfg: dict, exp: dict, dry_run: bool) -> None:
     """
-    WP4 pose-prior retrieval (experiments/P_pose_prior.yaml): reuses the run named by experiment.source (e.g.
+    WP4 pose-prior retrieval: reuses the run named by experiment.source (e.g.
     A_window_size/window_size=107520, same sequence and span) and localizes its queries again with retrieval from the
     previous pose, once per value of the swept setting. The run's own NetVLAD results ("ours" pipeline: same matching
     and PnP) are the reference row. Results: outputs/wp2/experiments/P_pose_prior/<sequence>/<setting>=<value>/.
@@ -234,7 +234,7 @@ SUMMARY_METRICS = {
 def summary_tables(name: str, show: bool = True) -> dict[str, pd.DataFrame]:
     """
     One small table per metric: rows = swept values, columns = sequences (+ their mean), for choosing the winner by
-    hand. No ranking or formula: look at all metrics and all sequences (README: Choosing the winners).
+    hand. No ranking or formula: look at all metrics and all sequences.
     Also saved as experiments/results/<name>_summary.csv (long format: metric, value, sequence, number).
     """
     table = combined_results(name)

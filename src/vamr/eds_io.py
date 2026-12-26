@@ -1,7 +1,7 @@
 """
-Readers for the EDS dataset (README_roles.md, Person 2).
+Readers for the EDS dataset (Person 2).
 
-Everything returned here uses the conventions of README_roles.md:
+Everything returned here uses these conventions:
     - time in seconds
     - cam0 = frame (RGB) camera, cam1 = event camera
 

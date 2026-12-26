@@ -6,13 +6,16 @@ Used by main_notebook.ipynb, with this folder in sys.path:
     run_wp2()
 
 run_wp2() runs in the notebook. It starts this file as a separate process, which runs the steps of
-src/vamr/wp2/WP2_notebook.ipynb with run_steps() (E2VID query images, features, localization and evaluation) and reports
+WP2 with run_steps() (E2VID query images, features, localization and evaluation) and reports
 to the notebook with one JSON message per line. Everything that the steps print goes to run_wp2.log in the run folder
 (in the sweep folder for a sweep). The log is copied there at the end, because the run folder must be empty at the
 start.
 
 At the end of a run, map_checksum.yaml in the run folder records the checksum of the map used for the localization, so
 that run_wp3.py and comparison.py stop if the map has changed since then.
+
+If run.overwrite is false and the run is already there, nothing is computed: the figure is shown again, with one line
+that says that the run was reused. The run must be complete, and from the same sequence and map.
 """
 import copy
 import hashlib
@@ -32,6 +35,11 @@ import yaml
 REPO = Path(__file__).resolve().parents[1]
 LOG_NAME = "run_wp2.log"
 MAP_RECORD_NAME = "map_checksum.yaml"
+FIGURE_NAME = "figures/e2vid_vs_real.png"
+RUN_FILES = ("config_used.yaml", "query_times.csv", "queries_with_intrinsics.txt", "feats-superpoint-n4096-r1024.h5",
+             "global-feats-netvlad.h5")
+NOT_COMPARED = ("run.name", "run.overwrite", "run.sequence", "run.device", "paths.map", "paths.output_root",
+                "paths.sweep_root", "loading", "validation", "localization", "sweep")
 LOG_LINES = 30
 MESSAGE = "@run_wp2 "
 
@@ -87,6 +95,29 @@ def write_record(path: Path, record: dict) -> None:
     path.write_text(yaml.safe_dump(record, sort_keys=False), encoding="utf-8")
 
 
+def flat_settings(settings: dict, prefix: str = "") -> dict:
+    """{"section.key": value} of nested settings."""
+    flat = {}
+    for key, value in settings.items():
+        name = f"{prefix}{key}"
+        flat.update(flat_settings(value, f"{name}.") if isinstance(value, dict) else {name: value})
+    return flat
+
+
+def different_settings(settings: dict, used: dict, ignored: tuple) -> list[str] | None:
+    """The names of the settings that are not the ones in the record used, or None if it has none of them.
+
+    ignored: names of settings, or of whole sections, that are not compared.
+    """
+    used = flat_settings(used)
+    wanted = {name: value for name, value in flat_settings(settings).items()
+              if not any(name == skip or name.startswith(f"{skip}.") for skip in ignored)}
+    if not any(name in used for name in wanted):
+        return None
+    return [name if name in used else f"{name} (not recorded)" for name, value in wanted.items()
+            if name not in used or used[name] != value]
+
+
 @contextmanager
 def map_needed():
     """Inside this block, a missing map stops with an error that says how to build it."""
@@ -115,11 +146,9 @@ def configs_of_runs(cfg: dict) -> list[dict]:
     return configs
 
 
-def check_inputs(cfg: dict) -> None:
-    """Stop if an input of one run is missing. Called before anything is deleted."""
+def check_data(cfg: dict) -> None:
+    """Stop if a file of the sequence is missing."""
     from vamr.eds_io import DATA_ROOT, DEFAULT_CALIB
-    from vamr.maps import LOCALIZATION_FILES, check_rectified_queries, resolve_map
-    from vamr.wp2.event_windows import resolve_span
 
     folder = DATA_ROOT / cfg["run"]["sequence"]
     for path in (folder / "events.h5", folder / "images_timestamps.txt", folder / "stamped_groundtruth.txt",
@@ -129,6 +158,13 @@ def check_inputs(cfg: dict) -> None:
     if not any((folder / "images").glob("frame_*.png")):
         raise missing_input(f"no images in {folder / 'images'}.", "2 (Data)")
 
+
+def check_inputs(cfg: dict) -> None:
+    """Stop if an input of one run is missing. Called before anything is deleted."""
+    from vamr.maps import LOCALIZATION_FILES, check_rectified_queries, resolve_map
+    from vamr.wp2.event_windows import resolve_span
+
+    check_data(cfg)
     with map_needed():
         near_frames = cfg["queries"]["mode"] == "near_frames"
         resolve_map(cfg["paths"]["map"], need=("map_camera", "map_frames") if near_frames else ("map_camera",))
@@ -144,8 +180,8 @@ def check_inputs(cfg: dict) -> None:
 def comparison_figure(run_dir: Path, title: str | None = None) -> str:
     """The saved query closest in time to a real frame of the sequence, next to that frame. Returns the path of the png.
 
-    Only for the figure, both images are warped into the undistorted camera of the map (paths.map), like in
-    WP2_notebook.ipynb: cam0 for an RGB map, cam1 for an E2VID map. The few mm between the two cameras are ignored.
+    Only for the figure, both images are warped into the undistorted camera of the map (paths.map):
+    cam0 for an RGB map, cam1 for an E2VID map. The few mm between the two cameras are ignored.
     """
     import cv2
     import matplotlib.pyplot as plt
@@ -189,11 +225,81 @@ def comparison_figure(run_dir: Path, title: str | None = None) -> str:
         ax.axis("off")
     if title:
         fig.suptitle(title)
-    path = run_dir / "figures" / "e2vid_vs_real.png"
+    path = run_dir / FIGURE_NAME
     path.parent.mkdir(exist_ok=True)
     fig.savefig(path)
     plt.close(fig)
     return str(path)
+
+
+def missing_files(run_dir: Path, results: Path | None) -> list[str]:
+    """The files of a complete run that are not in the run folder. results: its localization results, if it has any."""
+    import pandas as pd
+
+    missing = [name for name in RUN_FILES if not (run_dir / name).is_file()]
+    if "query_times.csv" not in missing:
+        names = list(pd.read_csv(run_dir / "query_times.csv")["name"])
+        lost = [name for name in names if not (run_dir / "images" / name).is_file()]
+        if lost or not names:
+            missing.append(f"{len(lost)} of the {len(names)} E2VID images")
+    if results is None or not Path(f"{results}_logs.pkl").is_file():
+        missing.append("the localization results")
+    elif results.name == "results.txt" and (run_dir / "localization_used.yaml").is_file():
+        missing.append("results_ours.txt")
+    return missing
+
+
+def check_existing_run(cfg: dict, run_dir: Path) -> list[str]:
+    """The lines to show for a run that is reused. Stops if it is another run, if it is not complete, or if its map has
+    changed."""
+    from vamr.maps import LOCALIZATION_FILES, localization_map_name, read_run_config, resolve_map, run_map_name
+    from vamr.wp3.compare import WP2_RESULT_NAMES
+
+    again = "Set run.overwrite: true in wp2_configs.yaml to run it again, or change run.name. Nothing was changed."
+    used = read_run_config(run_dir)
+    results = next((run_dir / name for name in WP2_RESULT_NAMES if (run_dir / name).is_file()), None)
+    if used:
+        sequence = used["run"]["sequence"]
+        maps = [(run_map_name(used), cfg["paths"]["map"])]
+        if results is not None:
+            maps.append((localization_map_name(run_dir, results.parent), cfg["localization"]["map"] or maps[0][1]))
+        if sequence != cfg["run"]["sequence"]:
+            raise ValueError(f"the run in {run_dir} is from the sequence {sequence}, but wp2_configs.yaml asks for "
+                             f"{cfg['run']['sequence']}. {again}")
+        for used_map, wanted_map in maps:
+            if used_map != wanted_map:
+                raise ValueError(f"the run in {run_dir} used the map {used_map}, but wp2_configs.yaml asks for "
+                                 f"{wanted_map}. {again}")
+    missing = missing_files(run_dir, results)
+    if missing:
+        raise ValueError(f"the run in {run_dir} is not complete, this is missing: {', '.join(missing)}. {again}")
+
+    record = run_dir / MAP_RECORD_NAME
+    with map_needed():
+        the_map = resolve_map(localization_map_name(run_dir, results.parent), need=LOCALIZATION_FILES)
+    if record.is_file() and read_record(record).get("map_sha256") != map_checksum(the_map):
+        raise ValueError(f"the map {the_map.name} has changed since the run in {run_dir} was localized in it. {again}")
+
+    lines = [f"The run {run_dir.name} already exists, so it was reused. To run it again, set run.overwrite: true in "
+             f"wp2_configs.yaml."]
+    different = different_settings(cfg, used, NOT_COMPARED)
+    if different is None:
+        lines.append("This run did not record its settings, so they cannot be compared with wp2_configs.yaml.")
+    elif different:
+        lines.append(f"These settings of wp2_configs.yaml are different from the ones of this run: "
+                     f"{', '.join(different)}.")
+    return lines
+
+
+def reuse_run(cfg: dict, run_dir: Path, send) -> None:
+    """Show a run that is already there, without computing anything. The figure is made only if it is missing."""
+    send("lines", check_existing_run(cfg, run_dir))
+    figure = run_dir / FIGURE_NAME
+    if not figure.is_file():
+        send("step", "Figure")
+        check_data(cfg)
+        comparison_figure(run_dir)
+    send("figures", [str(figure)])
 
 
 def run_single(cfg: dict, send) -> list[str]:
@@ -252,6 +358,11 @@ def run_steps(send) -> None:
 
     with map_needed():
         cfg = read_config()
+    if cfg["sweep"]["parameter"] is None and cfg["run"]["name"] and not cfg["run"]["overwrite"]:
+        run_dir = REPO / cfg["paths"]["output_root"] / cfg["run"]["name"]
+        if run_dir.is_dir() and any(run_dir.iterdir()):
+            reuse_run(cfg, run_dir, send)
+            return
     for run_cfg in configs_of_runs(cfg):
         check_inputs(run_cfg)
 
@@ -303,8 +414,8 @@ def stop(process: subprocess.Popen) -> None:
 def run_wp2() -> None:
     """Run WP2 in a separate process, showing only the current step, then show only the E2VID image and the real frame.
 
-    With a sweep, show one figure for each value. If a step fails, print the last lines of the log and raise
-    RuntimeError.
+    If the run was reused, one or two lines above say so. With a sweep, show one figure for each value.
+    If a step fails, print the last lines of the log and raise RuntimeError.
     """
     from IPython.display import Image, clear_output, display
 
@@ -340,6 +451,8 @@ def run_wp2() -> None:
         if "folder" in state:
             reason += f"\nFull log: {Path(state['folder']) / LOG_NAME}"
         raise RuntimeError(f'Work package 2 stopped at the step "{state.get("step", "start")}". {reason}')
+    for line in state.get("lines", []):
+        print(line)
     for figure in state["figures"]:
         display(Image(filename=figure))
 

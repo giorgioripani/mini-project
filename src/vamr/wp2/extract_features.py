@@ -2,7 +2,7 @@
 Local (SuperPoint) and global (NetVLAD) features of the E2VID query images (WP2, Person 3).
 
 Same hloc configurations as the map (superpoint_aachen, netvlad), so queries can be matched against the map frames.
-Note: import hloc BEFORE src/ is put on sys.path (e.g. in the notebook's setup cell), otherwise src/hloc/ shadows it.
+Note: import hloc BEFORE src/ is put on sys.path, otherwise src/hloc/ shadows it.
 """
 
 from pathlib import Path
@@ -17,7 +17,7 @@ def extract_e2vid_features(run_dir: str | Path) -> tuple[Path, Path]:
         <run_dir>/feats-superpoint-n4096-r1024.h5   group "query_e2vid/000123.png": keypoints, descriptors, scores, image_size
         <run_dir>/global-feats-netvlad.h5           group "query_e2vid/000123.png": global_descriptor
     The group names are the image paths relative to <run_dir>/images/, the same names as in query_times.csv and
-    queries_with_intrinsics.txt (README_roles.md format).
+    queries_with_intrinsics.txt (one line per query: name, camera model, width, height, camera parameters).
 
     Returns (local_features_path, global_features_path).
     """
