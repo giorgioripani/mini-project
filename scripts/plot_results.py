@@ -106,22 +106,26 @@ def time_figure(d: pd.DataFrame, out: Path, test: str) -> None:
 
 
 def light_figure(d: pd.DataFrame, out: Path) -> None:
-    """Is it the light or the distance to the map? The same queries without and with hidden near map frames, then the
-    dark / HDR queries. Slow and fast queries apart, to see the combined effect with motion."""
-    scenes = {"Peanuts": ["light", "light_control", "dark"], "Ziggy": ["ziggy", "ziggy_control", "ziggy_hdr"]}
-    fig, axes = plt.subplots(2, 2, figsize=(COLUMN, 2.7), sharey=True, layout="constrained")
+    """Effect of the light alone: the control queries (normal light, near map frames hidden) against the dark / HDR
+    queries, at the same distance to the map and only in slow motion, at a strict and a loose threshold."""
+    scenes = {"Peanuts": {"light_control": "normal", "dark": "dark"},
+              "Ziggy": {"ziggy_control": "normal", "ziggy_hdr": "HDR"}}
+    fig, axes = plt.subplots(2, 2, figsize=(COLUMN, 2.4), sharey=True, sharex="col", layout="constrained")
     for column, (scene, tests) in enumerate(scenes.items()):
         g = final(d, tests)
-        for ax, slow in zip(axes[:, column], (True, False)):
-            q = g[(g["image_motion_px_s"] < 400) == slow]
-            count = q[q["method"] == "RGB"].groupby("test").size()
-            for method, (colour, marker) in STYLE.items():
-                recall = q[q["method"] == method].groupby("test")["r5"].mean()
-                ax.plot(range(3), recall[tests], color=colour, marker=marker, label=method, clip_on=False)
-            names = ["normal", "far", "dark" if column == 0 else "HDR"]
-            ax.set_xticks(range(3), [f"{name}\n({count[t]})" for name, t in zip(names, tests)])
-            ax.set(title=f"{scene}, {'slow' if slow else 'fast'}", ylim=(50, 101), xlim=(-0.3, 2.3))
-    fig.supylabel("recall at 5 cm, 2° [%]", fontsize=8)
+        g = g[g["image_motion_px_s"] < 400]
+        count = g[g["method"] == "RGB"].groupby("test").size()
+        for ax, recall in zip(axes[:, column], ("r5", "r25")):
+            for k, (method, (colour, _)) in enumerate(STYLE.items()):
+                values = g[g["method"] == method].groupby("test")[recall].mean()[list(tests)]
+                bars = ax.bar(np.arange(2) + 0.3 * (k - 1), values, 0.27, color=colour, label=method)
+                ax.bar_label(bars, fmt="%.0f", fontsize=6.5, padding=1)
+            ax.set(ylim=(0, 112), yticks=[0, 50, 100])
+            ax.grid(axis="x", visible=False)
+        axes[0, column].set_title(scene)
+        axes[1, column].set_xticks(range(2), [f"{name}\n({count[test]})" for test, name in tests.items()])
+    axes[0, 0].set_ylabel("recall [%] at\n5 cm, 2°")
+    axes[1, 0].set_ylabel("recall [%] at\n25 cm, 10°")
     legend_above(fig, axes[0, 0])
     save(fig, out, "light")
 
