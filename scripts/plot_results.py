@@ -131,20 +131,24 @@ def light_figure(d: pd.DataFrame, out: Path) -> None:
 
 
 def motion_figure(d: pd.DataFrame, out: Path) -> None:
-    """Recall against image motion, one panel per lighting. Bins with fewer than 15 queries are left out."""
+    """Recall against image motion at a strict and a loose threshold (rows), one column per lighting. Bins with fewer
+    than 15 queries are left out."""
     lighting = {"Normal light": ["light", "running", "ziggy"], "Dark": ["dark"], "HDR": ["ziggy_hdr"]}
-    fig, axes = plt.subplots(1, 3, figsize=(COLUMN, 1.6), sharey=True, layout="constrained")
-    for ax, (name, tests) in zip(axes, lighting.items()):
+    fig, axes = plt.subplots(2, 3, figsize=(COLUMN, 2.5), sharex=True, sharey=True, layout="constrained")
+    for column, (name, tests) in enumerate(lighting.items()):
         g = final(d, tests)
         count = g[g["method"] == "RGB"].groupby("speed", observed=False).size()
-        for method, (colour, marker) in STYLE.items():
-            recall = g[g["method"] == method].groupby("speed", observed=False)["r5"].mean()[count >= 15]
-            ax.plot(recall.index.astype(int), recall, color=colour, marker=marker, label=method, clip_on=False)
-        ax.set_xticks(np.arange(0.5, len(SPEEDS) - 2), [f"{x / 1000:g}" for x in SPEEDS[1:-1]], fontsize=6.5)
-        ax.set(title=f"{name}\n(n = {count.sum()})", ylim=(20, 101), xlim=(-0.4, 4.4))
-    axes[1].set_xlabel("image motion [10³ px/s]")
-    axes[0].set_ylabel("recall at 5 cm, 2° [%]")
-    legend_above(fig, axes[0])
+        for ax, threshold in zip(axes[:, column], ("r5", "r25")):
+            for method, (colour, marker) in STYLE.items():
+                recall = g[g["method"] == method].groupby("speed", observed=False)[threshold].mean()[count >= 15]
+                ax.plot(recall.index.astype(int), recall, color=colour, marker=marker, label=method, clip_on=False)
+            ax.set_xticks(np.arange(0.5, len(SPEEDS) - 2), [f"{x / 1000:g}" for x in SPEEDS[1:-1]], fontsize=6.5)
+            ax.set(ylim=(20, 101), xlim=(-0.4, 4.4))
+        axes[0, column].set_title(name)
+    axes[1, 1].set_xlabel("image motion [10³ px/s]")
+    axes[0, 0].set_ylabel("recall [%] at\n5 cm, 2°")
+    axes[1, 0].set_ylabel("recall [%] at\n25 cm, 10°")
+    legend_above(fig, axes[0, 0])
     save(fig, out, "motion")
 
 
