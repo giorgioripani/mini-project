@@ -1,0 +1,8 @@
+experiment:
+  name: C_enhancement_dark
+  question: Does contrast enhancement help in DARK scenes? (It gave no gain in 01_peanuts_light, so only dark sequences.)
+  sequences: [00_peanuts_dark]                # the dark sequence of the tuning set
+
+sweep:
+  parameter: enhancement.method
+  values: [none, clahe, hist_eq]            # clahe with enhancement.clahe_clip_limit from wp2_configs.yaml (2.0)
