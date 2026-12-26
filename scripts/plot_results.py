@@ -105,6 +105,38 @@ def time_figure(d: pd.DataFrame, out: Path, test: str) -> None:
     save(fig, out, f"time_{test}")
 
 
+def timeline_figure(d: pd.DataFrame, out: Path) -> None:
+    """When does each method fail? One row per method, coloured by the error of every query, with the image motion above
+    it. One column wide; Running and Ziggy are left out because almost nothing fails there."""
+    levels = {"within 5 cm, 2°": "#dfe6ec", "within 25 cm, 10°": "#f5a623", "lost": "#a3122a"}
+    colours, tests = np.array(list(levels.values())), ("light", "dark", "ziggy_hdr")
+    fig = plt.figure(figsize=(COLUMN, 2.75))
+    grid = fig.add_gridspec(3, 1, hspace=0.33)
+    for k, test in enumerate(tests):
+        g = final(d, [test]).sort_values("t_since_start")
+        motion, rows = grid[k].subgridspec(2, 1, height_ratios=[0.7, 1], hspace=0.08).subplots()
+        for row, method in enumerate(STYLE):
+            q = g[g["method"] == method]
+            level = np.where(q["r5"] > 0, 0, np.where(q["r25"] > 0, 1, 2))
+            rows.bar(q["t_since_start"], 0.86, width=0.115, bottom=row + 0.07, color=colours[level], lw=0)
+        q = g[g["method"] == "E2VID"]
+        motion.fill_between(q["t_since_start"], q["image_motion_px_s"] / 1000, color="#8a8a8a", lw=0)
+        motion.set(ylim=(0, 3), yticks=[0, 2], xticks=[])
+        rows.set(ylim=(3, 0), yticks=np.arange(3) + 0.5)
+        rows.set_yticklabels(list(STYLE), fontsize=6.5)
+        rows.tick_params(axis="y", length=0)
+        rows.tick_params(axis="x", length=2, pad=1, labelsize=6.5)
+        for ax in (motion, rows):
+            ax.set_xlim(1, q["t_since_start"].max() + 0.05)
+            ax.grid(False)
+        motion.text(0.01, 0.98, TESTS[test], transform=motion.transAxes, va="top")
+    rows.set_xlabel("time [s]", labelpad=1)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in colours]
+    fig.legend(handles, list(levels), loc="lower center", bbox_to_anchor=(0.5, 0.88), ncol=3, frameon=False, fontsize=7,
+               handlelength=1, handletextpad=0.4, columnspacing=1)
+    save(fig, out, "timeline")
+
+
 def light_figure(d: pd.DataFrame, out: Path) -> None:
     """Effect of the light alone: the control queries (normal light, near map frames hidden) against the dark / HDR
     queries, at the same distance to the map and only in slow motion, at a strict and a loose threshold."""
@@ -315,6 +347,7 @@ def main() -> None:
     # 4.5 Extra work
     prior_figure(d, args.csv.parent / "timing.csv", args.out)
     # 4.4 Failure analysis
+    timeline_figure(d, args.out)
     for test in TESTS:
         time_figure(d, args.out, test)
     print(f"figures and tables -> {args.out}")
