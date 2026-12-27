@@ -116,3 +116,16 @@ Sections 4, 5 and 6 of `main_notebook.ipynb` must already be done, with the same
 
 The graph with the errors of the three methods appears, and the files are saved in `outputs/comparison/<map name>/<run name>/`.
 
+## Numbers and figures of the report
+
+The numbers and figures of the report come from three scripts, not from the notebook. They need the data and the maps `01_peanuts_light`, `08_peanuts_running`, `06_ziggy_and_fuzz` and `01_peanuts_light_N107520` in `outputs/wp1/` and can be reobtained using the following comands.
+
+```
+python scripts/run_all_tests.py --plan     # only shows what would run
+python scripts/run_all_tests.py --quick    # every step on a few queries
+python scripts/run_all_tests.py            # the full run
+python scripts/plot_results.py
+python scripts/plot_failures.py
+```
+
+The figures are saved in `outputs/final_run/report/`.
