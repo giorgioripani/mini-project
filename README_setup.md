@@ -1,6 +1,6 @@
 # Setup
 
-`main_notebook.ipynb` is a general notebook that can be used to have an overview of the all project and to set up the environment. If more detailed information on the code are needed, it is possible to refer to the notebooks in the workpackages folders.
+`main_notebook.ipynb` is a general notebook that can be used to have an overview of the all project and to set up the environment. If more detailed information on the code are needed, it is possible to refer to the notebooks in the workpackages folders. The complete run of the main_notebook with a GPU takes more or less 50 mins.
 
 ## Installation
 
@@ -61,7 +61,7 @@ Without changing anything, "Run All" runs the notebook from top to bottom: the m
 
 The 3D map appears, and the files are saved in `outputs/wp1/<map name>/`.
 
-If the map already exists, it is only shown. To build it again, set `map.overwrite: true`.
+If the map already exists, it is only shown. To build it again, set `map.overwrite: true` in `src/vamr/wp1/wp1_configs.yaml`.
 
 ## Optional: map built from events
 
