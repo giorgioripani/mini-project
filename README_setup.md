@@ -1,6 +1,6 @@
 # Setup
 
-`main_notebook.ipynb` shows that the pipeline works. Its results are not the exact numbers of the report: for those, see [Numbers and figures of the report](#numbers-and-figures-of-the-report).
+`main_notebook.ipynb` is a general notebook that can be used to have an overview of the all project and to set up the environment. If more detailed information on the code are needed, it is possible to refer to the notebooks in the workpackages folders.
 
 ## Installation
 
@@ -21,12 +21,14 @@
    python3.10 -m venv .venv
    source .venv/bin/activate
    ```
-4. Install everything:<br>
+4. Install libraries and neural networks weights:<br>
    It can be run again safely, because it skips what is already installed.<br>
-   It can also be run from the first cell of `main_notebook.ipynb`.
+   It can also be run from the first cell of `main_notebook.ipynb` instead that with this command line.
+   the E2VID weights probably need a vpn to be downloaded, so please turn it on before running the installation.
    ```
    python files_for_main_notebook/install.py
    ```
+   After the installation restart the kernel, so it can see the new libraries
 
 ## Data
 
@@ -34,8 +36,9 @@
    ```
    jupyter notebook main_notebook.ipynb
    ```
-2. In section 2, write `yes` or `no` next to each sequence.
-3. Run the two cells.
+2. In section 2, write `yes` next to one sequence to download it( the default will be peanuts light and dark from the eds dataset).
+Also in this case the vpn is needed to download the sequences.
+3. Run the cell.
 
 | Sequence | Download size |
 |---|---|
@@ -45,7 +48,7 @@
 | 07_ziggy_and_fuzz_hdr | 3.9 GB |
 | 08_peanuts_running | 4.8 GB |
 
-The files go to `data/EDS/`, and the cells can be run again safely.
+The files go to `data/EDS/`, and the cell can be run again safely.
 
 ## Default example
 
@@ -85,7 +88,7 @@ The keypoints of some events and map frames appear, and the files are saved in `
 The map must already exist (section 3 of `main_notebook.ipynb`) and must be made from RGB frames.
 
 1. In section 6 of `main_notebook.ipynb`, choose the sequence, the map, the seconds and the stride in `RGB_FRAMES`. Use the same sequence and map as the WP2 run.
-2. Run the two cells.
+2. Run the cell.
 
 The number of localized frames appears, and the files are saved in `outputs/rgb/<map name>/<sequence>/`.
 

@@ -147,7 +147,7 @@ def show_comparison(text: str | None) -> None:
     from IPython.display import Image, display
 
     if text is None:
-        raise ValueError("RGB_FRAMES is not defined: run the cells of section 6 (RGB relocalization) of "
+        raise ValueError("RGB_FRAMES is not defined: run the cell of section 6 (RGB relocalization) of "
                          "main_notebook.ipynb first.")
     display(Image(filename=run_in_process(__file__, "Comparison", json.dumps(read_choices(text)))))
 
