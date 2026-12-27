@@ -17,6 +17,7 @@ import json
 import shutil
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -32,6 +33,8 @@ E2VID_RUN = "outputs/event_map/_e2vid_run"
 SETTINGS = "EVENT_MAP"
 KEYS = ("sequence", "window_size", "overwrite")
 IMAGE_INTERVAL = 0.04
+IMAGE_SIZE = (640, 480)
+IMAGE_SIZE_MAP = f"image_size_{IMAGE_SIZE[0]}x{IMAGE_SIZE[1]}"
 REBUILD = "write overwrite: yes in EVENT_MAP"
 RENAME = "choose another window_size"
 
@@ -99,25 +102,16 @@ def has_images(images: Path, sequence: str) -> bool:
 def image_settings(choices: dict) -> dict:
     """The settings of the E2VID images: the ones of wp2_configs.yaml, changed by colmap_config().
 
-    The WP2 code reads the image size from the map in paths.map. If that map is not there, another one is used.
-    Stops if there is no map, or if the E2VID code or its weights are missing.
+    The WP2 code reads the image size from the map in paths.map, which is the temporary one of image_size_map().
+    Stops if the E2VID code or its weights are missing.
     """
     code = REPO / "third_party" / "rpg_e2vid" / "image_reconstructor.py"
     check_files((code,), "1 (Installation)", SETTINGS)
-    from vamr.maps import list_maps, resolve_map
     from vamr.wp2.export_for_colmap import colmap_config
     from vamr.wp2.load_e2vid import DEFAULT_CONFIG, resolve_automatic_values
 
     cfg = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
-    for name in filter(None, [cfg["paths"]["map"], *list_maps()]):
-        try:
-            cfg["paths"]["map"] = resolve_map(name).name
-            break
-        except FileNotFoundError:
-            continue
-    else:
-        raise FileNotFoundError("there is no map in outputs/wp1/, and the E2VID images need the image size of one. Run "
-                                "section 3 (Work package 1) of main_notebook.ipynb first. Nothing was changed.")
+    cfg["paths"]["map"] = IMAGE_SIZE_MAP
     cfg = colmap_config(cfg, choices["sequence"], choices["window_size"], None, None, interval=IMAGE_INTERVAL)
     cfg["paths"]["output_root"] = E2VID_RUN
     cfg["run"]["overwrite"] = True
@@ -133,6 +127,25 @@ def check_data(sequence: str, needs_events: bool) -> None:
     check_files((*(DATA_ROOT / sequence / name for name in names), DEFAULT_CALIB), "2 (Data)", SETTINGS)
 
 
+@contextmanager
+def image_size_map():
+    from vamr import maps
+
+    width, height = IMAGE_SIZE
+    real_root = maps.MAPS_ROOT
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = Path(temporary) / IMAGE_SIZE_MAP
+        folder.mkdir()
+        (folder / "config_used.yaml").write_text("{}\n", encoding="utf-8")
+        (folder / "map_camera.txt").write_text(f"PINHOLE {width} {height} 1 1 {width / 2} {height / 2}\n",
+                                               encoding="utf-8")
+        maps.MAPS_ROOT = Path(temporary)
+        try:
+            yield
+        finally:
+            maps.MAPS_ROOT = real_root
+
+
 def make_images(cfg: dict, images: Path) -> None:
     """The E2VID images of the whole sequence.
 
@@ -142,7 +155,8 @@ def make_images(cfg: dict, images: Path) -> None:
     from vamr.wp2.export_for_colmap import export_for_colmap
     from vamr.wp2.make_queries import run
 
-    run(cfg)
+    with image_size_map():
+        run(cfg)
     incomplete = images.with_name(f"{images.name}_incomplete")
     export_for_colmap(REPO / E2VID_RUN / cfg["run"]["name"], incomplete, overwrite=True)
     if images.is_dir():
