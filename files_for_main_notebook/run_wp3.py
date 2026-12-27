@@ -13,8 +13,8 @@ record_<window>ms.yaml, next to the results of each window, records what they we
 and of the query times, and the settings. Results with another record, or without one, are never used: they are moved to
 old/<date and time>/ and the window is run again. The map features in outputs/wp3/<map>/ have a record too.
 
-run_rgb.py and comparison.py use the same functions to start their process: run_in_process() in the notebook,
-report_steps() and start_log() in the separate process.
+run_rgb.py, run_event_map.py and comparison.py use the same functions to start their process: run_in_process() in the
+notebook, report_steps() and start_log() in the separate process.
 """
 import hashlib
 import json
@@ -226,10 +226,10 @@ def run_steps(send) -> None:
     send("result", keypoints_figures(cfg, info))
 
 
-def start_log(path: Path, send, mode: str = "w") -> None:
-    """From now on, everything that the separate process prints goes to this file. mode "a" continues it."""
+def start_log(path: Path, send) -> None:
+    """From now on, everything that the separate process prints goes to this file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, mode, encoding="utf-8") as log:
+    with open(path, "w", encoding="utf-8") as log:
         sys.stdout.flush()
         sys.stderr.flush()
         os.dup2(log.fileno(), 1)

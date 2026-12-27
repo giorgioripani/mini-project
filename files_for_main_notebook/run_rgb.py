@@ -11,6 +11,8 @@ outputs/rgb/<map>/<sequence>/, with query_times.csv (the frames and their times)
                                                folder
     the sequence of the map                    the held-out frames that WP1 already localized, results in the baseline
                                                folder of the map, which is only read
+    any sequence, in a map built from events   the steps of run_baseline_sequence() one by one, with the camera of the
+                                               RGB frames (cam0) instead of the one of the map, results in this folder
 """
 import json
 import shutil
@@ -30,26 +32,33 @@ RESULTS_NAME = "results_query_frames.txt"
 SETTINGS = "RGB_FRAMES"
 KEYS = ("sequence", "map", "t_start", "t_end", "stride")
 OFFSET = 5
+NUM_MATCHED = 10
 
 
 def is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def read_choices(text: str) -> dict:
-    """The choices of the YAML text RGB_FRAMES. Raises ValueError if a key or a value is wrong."""
+def read_yaml_keys(text: str, name: str, keys: tuple) -> dict:
+    """The YAML text called name, which must have exactly these keys. Raises ValueError if it does not."""
     try:
         choices = yaml.safe_load(text)
     except yaml.YAMLError as error:
-        raise ValueError(f"RGB_FRAMES is not valid YAML: {error}") from None
+        raise ValueError(f"{name} is not valid YAML: {error}") from None
     if not isinstance(choices, dict):
-        raise ValueError(f'RGB_FRAMES must have one "key: value" per line, with the keys {", ".join(KEYS)}.')
+        raise ValueError(f'{name} must have one "key: value" per line, with the keys {", ".join(keys)}.')
     for key in choices:
-        if key not in KEYS:
-            raise ValueError(f'RGB_FRAMES: unknown key "{key}". The keys are: {", ".join(KEYS)}.')
-    for key in KEYS:
+        if key not in keys:
+            raise ValueError(f'{name}: unknown key "{key}". The keys are: {", ".join(keys)}.')
+    for key in keys:
         if key not in choices:
-            raise ValueError(f'RGB_FRAMES: the key "{key}" is missing.')
+            raise ValueError(f'{name}: the key "{key}" is missing.')
+    return choices
+
+
+def read_choices(text: str) -> dict:
+    """The choices of the YAML text RGB_FRAMES. Raises ValueError if a key or a value is wrong."""
+    choices = read_yaml_keys(text, SETTINGS, KEYS)
 
     for key in ("sequence", "map"):
         if not isinstance(choices[key], str) or not choices[key]:
@@ -66,14 +75,10 @@ def read_choices(text: str) -> dict:
 
 
 def find_map(choices: dict):
-    """The chosen map. Stops if a file is missing, or if it is an E2VID map."""
+    """The chosen map. Stops if a file is missing."""
     from vamr.maps import LOCALIZATION_FILES, resolve_map
 
     try:
-        the_map = resolve_map(choices["map"], need=())
-        if the_map.e2vid:
-            raise ValueError(f"{choices['map']} is an E2VID map, but RGB frames can only be localized in a map made "
-                             f"from RGB frames: choose another map in RGB_FRAMES. Nothing was changed.")
         return resolve_map(choices["map"], need=(*LOCALIZATION_FILES, "map_frames"))
     except FileNotFoundError as error:
         raise missing_input(str(error), "3 (Work package 1)", SETTINGS) from error
@@ -83,14 +88,19 @@ def results_folder(choices: dict) -> Path:
     return REPO / "outputs" / "rgb" / choices["map"] / choices["sequence"]
 
 
+def uses_held_out_frames(choices: dict, the_map) -> bool:
+    """True for the sequence of an RGB map. The held-out frames of a map built from events are not RGB frames."""
+    return choices["sequence"] == the_map.sequence and not the_map.e2vid
+
+
 def results_path(choices: dict, the_map) -> Path:
-    """The results file: the one of the WP1 baseline for the sequence of the map, else the one of results_folder()."""
-    return (the_map.baseline if choices["sequence"] == the_map.sequence else results_folder(choices)) / RESULTS_NAME
+    """The results file: the one of the WP1 baseline for the held-out frames, else the one of results_folder()."""
+    return (the_map.baseline if uses_held_out_frames(choices, the_map) else results_folder(choices)) / RESULTS_NAME
 
 
 def record_of(choices: dict, the_map) -> dict:
     """The content of choices.yaml: the choices that were used and a checksum, which changes if the map is rebuilt."""
-    stride = None if choices["sequence"] == the_map.sequence else choices["stride"]
+    stride = None if uses_held_out_frames(choices, the_map) else choices["stride"]
     return {**choices, "stride": stride, "map_sha256": map_checksum(the_map)}
 
 
@@ -105,8 +115,8 @@ def is_done(choices: dict, the_map) -> bool:
 def frames_in_range(choices: dict, the_map) -> dict[str, float]:
     """{name: time} of the frames of the choices, between t_start and t_end seconds after the first ground-truth time.
 
-    Sequence of the map: the held-out frames. Another sequence: one frame every stride. Stops if an input is missing
-    or if there are no frames.
+    Sequence of an RGB map: the held-out frames. Otherwise: one frame every stride. Stops if an input is missing or if
+    there are no frames.
     """
     from vamr.eds_io import DATA_ROOT, DEFAULT_CALIB, frame_name, load_frame_times, load_groundtruth
     from vamr.evaluation import load_frame_times_csv
@@ -114,7 +124,7 @@ def frames_in_range(choices: dict, the_map) -> dict[str, float]:
     folder = DATA_ROOT / choices["sequence"]
     check_files((folder / "images_timestamps.txt", folder / "stamped_groundtruth.txt", DEFAULT_CALIB), "2 (Data)",
                 SETTINGS)
-    if choices["sequence"] == the_map.sequence:
+    if uses_held_out_frames(choices, the_map):
         results = results_path(choices, the_map)
         check_files((results, Path(f"{results}_logs.pkl")), "3 (Work package 1)", SETTINGS)
         times = load_frame_times_csv(the_map.map_frames)
@@ -135,8 +145,30 @@ def frames_in_range(choices: dict, the_map) -> dict[str, float]:
     return times
 
 
+def localize_in_event_map(choices: dict, the_map, folder: Path):
+    """The steps of run_baseline_sequence() in a map built from events. Returns the table with one row per frame.
+
+    The RGB frames keep their own undistorted camera and ground truth (cam0): only the map is from the event camera.
+    """
+    from vamr.wp1 import baseline
+
+    camera = folder / "map_camera.txt"
+    times = baseline.select_sequence_frames(choices["sequence"], folder, choices["stride"], OFFSET, choices["t_start"],
+                                            choices["t_end"], map_camera_txt=camera)
+    names = baseline.query_frame_names(folder / "images")
+    query_local, query_global = baseline.extract_query_features(names, folder / "images", folder)
+    queries = baseline.write_queries_list(names, camera, folder / "queries_with_intrinsics.txt")
+    pairs = baseline.retrieve_pairs(query_global, the_map.global_feats,
+                                    folder / f"pairs-query_frames-netvlad{NUM_MATCHED}.txt", NUM_MATCHED)
+    matches = baseline.match_queries(pairs, query_local, the_map.local_feats,
+                                     folder / "matches-query_frames-lightglue.h5")
+    results = baseline.localize(the_map.sfm_aligned, queries, pairs, query_local, matches, folder / RESULTS_NAME)
+    return baseline.evaluate(results, folder / "summary_query_frames.txt", folder / "errors_query_frames.png",
+                             seq=choices["sequence"], query_times=times, camera="cam0")
+
+
 def localize_frames(choices: dict, the_map) -> dict[str, float]:
-    """Run run_baseline_sequence() on the choices, without the features and matches of an older run.
+    """Localize the frames of the choices, without the features and matches of an older run.
 
     The undistorted images are kept only if the older run was complete. Returns {name: time} of the frames.
     """
@@ -148,6 +180,9 @@ def localize_frames(choices: dict, the_map) -> dict[str, float]:
     (folder / CHOICES_NAME).unlink(missing_ok=True)
     for path in folder.glob("*.h5"):
         path.unlink()
+    if the_map.e2vid:
+        table = localize_in_event_map(choices, the_map, folder)
+        return dict(zip(table["name"], table["t"]))
     table = run_baseline_sequence(
         seq=choices["sequence"],
         out_dir=folder,
@@ -184,7 +219,7 @@ def run_steps(send) -> None:
         times = frames_in_range(choices, the_map)
         folder = results_folder(choices)
         start_log(folder / LOG_NAME, send)
-        if choices["sequence"] == the_map.sequence:
+        if uses_held_out_frames(choices, the_map):
             print(f"{len(times)} held-out frames, already localized by WP1: {results_path(choices, the_map)}")
         else:
             send("step", "Localization of the RGB frames")

@@ -61,14 +61,16 @@ def check_results(cfg: dict, choices: dict, info: dict, the_map) -> None:
 
 
 def score_methods(choices: dict, info: dict, the_map, folder: Path) -> list[dict]:
-    """The errors of every method: name with the localized queries, colour, marker and table with one row per query."""
+    """The errors of every method: name with the localized queries, colour, marker and table with one row per query.
+
+    The ground truth of the RGB frames is always the one of their camera (cam0), also in a map built from events.
+    """
     from vamr.evaluation import evaluate_results_file, load_query_times
-    from vamr.maps import gt_camera
     from vamr.wp3.compare import MIN_INLIERS
 
     rgb_times = load_query_times(results_folder(choices) / TIMES_NAME)
     event_times = load_query_times(info["query_times"])
-    methods = [("RGB frames", "rgb", results_path(choices, the_map), rgb_times, gt_camera(True, the_map), RGB_STYLE),
+    methods = [("RGB frames", "rgb", results_path(choices, the_map), rgb_times, "cam0", RGB_STYLE),
                ("E2VID", "e2vid", info["wp2_results"], event_times, info["cam2"], E2VID_STYLE)]
     for i, window in enumerate(info["windows_ms"]):
         name = "EI-Nexus" if len(info["windows_ms"]) == 1 else f"EI-Nexus {window} ms"

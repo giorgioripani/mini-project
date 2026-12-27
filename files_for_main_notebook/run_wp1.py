@@ -26,6 +26,8 @@ LOG_NAME = "run_wp1.log"
 LOG_LINES = 30
 MESSAGE = "@run_wp1 "
 NOT_COMPARED = ("map", "e2vid_map.enabled", "baseline.relocalize")
+REBUILD = "set map.overwrite: true in wp1_configs.yaml"
+RENAME = "change map.name in wp1_configs.yaml"
 
 
 def import_own_vamr() -> None:
@@ -45,8 +47,7 @@ def check_inputs(cfg: dict) -> None:
 
     others = cfg["baseline"]["other_sequences"]
     if others and cfg["map"]["camera"] != "cam0":
-        raise ValueError("other_sequences localizes RGB frames: only for maps built from RGB frames "
-                         "(e2vid_map.enabled: no)")
+        raise ValueError("other_sequences localizes RGB frames: only for maps built from RGB frames")
     images = REPO / cfg["map"]["images_dir"]
     folders = [(images, cfg["map"]["sequence"])]
     folders += [(DATA_ROOT / other["sequence"], other["sequence"]) for other in others]
@@ -66,7 +67,7 @@ def has_map(folder: Path) -> bool:
 
 
 def missing_files(folder: Path, baseline_dir: Path) -> list[str]:
-    """The files that sections 4 to 8 read and that are not in the map folder."""
+    """The files that sections 4 to 7 read and that are not in the map folder."""
     import pandas as pd
     from vamr.maps import MAP_FILES
 
@@ -86,8 +87,12 @@ def missing_files(folder: Path, baseline_dir: Path) -> list[str]:
     return missing
 
 
-def check_existing_map(cfg: dict, folder: Path, baseline_dir: Path) -> list[str]:
-    """The lines to show for a map that is reused. Stops if it is another map, or if it is not complete."""
+def check_existing_map(cfg: dict, folder: Path, baseline_dir: Path, rebuild: str = REBUILD,
+                       rename: str = RENAME) -> list[str]:
+    """The lines to show for a map that is reused. Stops if it is another map, or if it is not complete.
+
+    rebuild, rename: what to do to build this map again, or to give it another name, for the messages.
+    """
     from vamr.maps import map_camera_kind
 
     used = read_record(folder / "config_used.yaml")
@@ -97,15 +102,15 @@ def check_existing_map(cfg: dict, folder: Path, baseline_dir: Path) -> list[str]
     found = (recorded.get("sequence", wanted[0]), map_camera_kind(used) if used else wanted[1])
     if found != wanted:
         raise ValueError(f"the map in {folder} was built from the {kinds[found[1]]} of {found[0]}, but "
-                         f"wp1_configs.yaml asks for the {kinds[wanted[1]]} of {wanted[0]}. Change map.name, or set "
-                         f"map.overwrite: true to delete that map and build this one. Nothing was changed.")
+                         f"the settings ask for the {kinds[wanted[1]]} of {wanted[0]}. To keep that map, {rename}. To "
+                         f"delete it and build this one, {rebuild}. Nothing was changed.")
     missing = missing_files(folder, baseline_dir)
     if missing:
-        raise ValueError(f"the map in {folder} is not complete, this is missing: {', '.join(missing)}. Set "
-                         f"map.overwrite: true in wp1_configs.yaml to build it again. Nothing was changed.")
+        raise ValueError(f"the map in {folder} is not complete, this is missing: {', '.join(missing)}. To "
+                         f"build it again, {rebuild}. Nothing was changed.")
 
-    lines = [f"The map {cfg['map']['name']} already exists, so it was reused. To build it again, set "
-             f"map.overwrite: true in wp1_configs.yaml."]
+    lines = [f"The map {cfg['map']['name']} already exists, so it was reused. To build it again, "
+             f"{rebuild}."]
     ignored = NOT_COMPARED if cfg["e2vid_map"]["enabled"] else (*NOT_COMPARED, "e2vid_map")
     different = different_settings(cfg, used, ignored)
     if different is None:
@@ -131,13 +136,13 @@ def map_figure(sfm_dir: Path, html_path: Path | None = None):
     return fig
 
 
-def run_steps(send) -> None:
-    """All the steps of WP1. send(key, value) reports to the notebook."""
+def run_steps(send, config_path: Path | None = None) -> None:
+    """All the steps of WP1. send(key, value) reports to the notebook. config_path: None = wp1_configs.yaml."""
     send("step", "Reading the settings")
     import_own_vamr()
-    from vamr.wp1.config import map_dirs, prepare_map_dirs, read_config
+    from vamr.wp1.config import DEFAULT_CONFIG, map_dirs, prepare_map_dirs, read_config
 
-    cfg = read_config()
+    cfg = read_config(config_path or DEFAULT_CONFIG)
     folder, baseline_folder = map_dirs(cfg)
     if has_map(folder) and not cfg["map"]["overwrite"]:
         send("lines", check_existing_map(cfg, folder, baseline_folder))

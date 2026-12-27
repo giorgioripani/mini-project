@@ -63,6 +63,22 @@ The 3D map appears, and the files are saved in `outputs/wp1/<map name>/`.
 
 If the map already exists, it is only shown. To build it again, set `map.overwrite: true`.
 
+## Optional: map built from events
+
+Section 3b of `main_notebook.ipynb` builds a map from the E2VID images of a sequence instead of its RGB frames. It is skipped by default. One map must already exist (section 3), because E2VID reads the image size from it.
+
+1. In section 3b, write the sequence in `EVENT_MAP`, for example `01_peanuts_light`, and the events per image in `window_size`.
+2. Run the cell. It can take long.
+
+The 3D map appears, with its name: `<sequence>_N<window_size>`. The images are saved in `data/E2VID/<map name>/`, and the map in `outputs/wp1/<map name>/`. If the map already exists, it is only shown. To build it again, write `overwrite: yes`.
+
+To use this map in sections 4 to 7:
+
+1. In `src/vamr/wp2/wp2_configs.yaml`, write the name of the map in `paths.map` and a new `run.name`.
+2. In `src/vamr/wp3/wp3_configs.yaml`, write the name of the map in `paths.map` and the new `run.name` in `compare.wp2_run`.
+3. In section 6, write the name of the map in `map` of `RGB_FRAMES`.
+4. Run the cells of sections 4 to 7.
+
 ## Work package 2
 
 The map must already exist (section 3 of `main_notebook.ipynb`).
@@ -85,9 +101,9 @@ The keypoints of some events and map frames appear, and the files are saved in `
 
 ## RGB relocalization
 
-The map must already exist (section 3 of `main_notebook.ipynb`) and must be made from RGB frames.
+The map must already exist (section 3 or 3b of `main_notebook.ipynb`).
 
-1. In section 6 of `main_notebook.ipynb`, choose the sequence, the map, the seconds and the stride in `RGB_FRAMES`. Use the same sequence and map as the WP2 run.
+1. In section 6 of `main_notebook.ipynb`, choose the sequence, the map, the seconds and the stride in `RGB_FRAMES`. Use the same sequence and map as the WP2 run. With a map built from events, one frame every `stride` is always used.
 2. Run the cell.
 
 The number of localized frames appears, and the files are saved in `outputs/rgb/<map name>/<sequence>/`.
@@ -100,18 +116,6 @@ Sections 4, 5 and 6 of `main_notebook.ipynb` must already be done, with the same
 2. Run the cell in section 7 of `main_notebook.ipynb`.
 
 The graph with the errors of the three methods appears, and the files are saved in `outputs/comparison/<map name>/<run name>/`.
-
-## Extra: map built from events
-
-This section is skipped if `e2vid_map.enabled` is `no`, as it is by default.
-
-Sections 4 and 5 of `main_notebook.ipynb` must already be done.
-
-1. In `src/vamr/wp1/wp1_configs.yaml`, write `e2vid_map.enabled: yes` and the folder of the E2VID images in `e2vid_map.frames_dir`, for example `data/E2VID/01_peanuts_light_N107520` (`<sequence>_N<events per image>`). If the images are missing, they are made.
-2. Run the cell in section 8 of `main_notebook.ipynb`.
-3. Write `e2vid_map.enabled: no` again before building an RGB map.
-
-The 3D map built from events appears, with a table that compares it with the RGB map. The map is saved in `outputs/wp1/<event map name>/`, and the results in `outputs/event_map/<event map name>/<run name>/`.
 
 ## Numbers and figures of the report
 
