@@ -128,4 +128,6 @@ python scripts/plot_results.py
 python scripts/plot_failures.py
 ```
 
+All five sequences of the section "Data" are needed. The full run is long and uses about 6-8 GB of disk space in `outputs/final_run/`.
+
 The figures are saved in `outputs/final_run/report/`.
