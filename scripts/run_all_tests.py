@@ -16,6 +16,7 @@ import contextlib
 import csv
 import functools
 import os
+import shutil
 import time
 import traceback
 from pathlib import Path
@@ -69,6 +70,30 @@ SWEEPS = {
 INTERVAL_S = 0.1     # one query every 0.1 s, in every test and for every method
 WARM_START_S = 1.0   # the first second of each recording only fills E2VID's memory, no queries (Method, WP2)
 MAX_GT_GAP_S = 0.05  # no query where neighbouring ground-truth poses are further apart (they come every ~7 ms)
+
+SEQUENCE_FILES = ("events.h5", "images_timestamps.txt", "stamped_groundtruth.txt")
+MAP_NEEDS = (*LOCALIZATION_FILES, "map_frames", "images")
+
+
+def check_inputs(names: list[str]) -> None:
+    tests = [TESTS[name] for name in names]
+    tests += [TESTS[test["as_far_as"]] for test in tests if "as_far_as" in test]
+    missing = []
+    for seq in sorted({test["queries"] for test in tests}):
+        files = [name for name in SEQUENCE_FILES if not (DATA_ROOT / seq / name).is_file()]
+        if not any((DATA_ROOT / seq / "images").glob("frame_*.png")):
+            files.append("images/")
+        if files:
+            missing.append(f"sequence {seq} (data/EDS/{seq}/): no {', '.join(files)}")
+    for name in sorted({test["map"] for test in tests}):
+        try:
+            resolve_map(name, need=MAP_NEEDS)
+        except FileNotFoundError as error:
+            missing.append(str(error).split(" Maps available")[0])
+    if missing:
+        raise SystemExit("Missing sequences or maps:\n" + "".join(f"  - {line}\n" for line in missing)
+                         + "Download the sequences with section 2 of main_notebook.ipynb and build the maps with "
+                         "sections 3 and 3b.\nTo run only some tests, use --only, for example: --only light dark")
 
 
 def usable_span(seq: str) -> tuple[float, float]:
@@ -199,10 +224,12 @@ def rgb_queries(test: dict, times: np.ndarray) -> tuple:
     idx, frame_t = nearest_rgb_frames(test, times)
     folder = OUT / "rgb" / seq
     (folder / "raw").mkdir(parents=True, exist_ok=True)
-    for i in idx:  # links to the frames we need: undistort_dataset does every frame of a folder
-        link = folder / "raw" / frame_name(i)
-        if not link.is_symlink():
-            link.symlink_to(DATA_ROOT / seq / "images" / link.name)
+    for i in idx:  # copies of the frames we need: undistort_dataset does every frame of a folder
+        copy = folder / "raw" / frame_name(i)
+        if not copy.exists():
+            unfinished = copy.with_suffix(".part")
+            shutil.copyfile(DATA_ROOT / seq / "images" / copy.name, unfinished)
+            unfinished.replace(copy)
     undistort_dataset(folder / "raw", folder)
     if not the_map.e2vid and (folder / "map_camera.txt").read_text().strip() != the_map.camera_line():
         raise ValueError(f"the undistorted RGB camera is not the camera of map {the_map.name}")
@@ -571,6 +598,7 @@ def main() -> None:
     parser.add_argument("--only", nargs="+", choices=list(TESTS), metavar="TEST", help="only these tests")
     parser.add_argument("--interval", type=float, default=INTERVAL_S, help="seconds between queries (default: %(default)s)")
     args = parser.parse_args()
+    check_inputs(args.only or list(TESTS))
     if args.plan:
         print_plan(args.only or list(TESTS), args.interval)
     elif args.quick:

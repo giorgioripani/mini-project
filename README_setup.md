@@ -118,7 +118,7 @@ The graph with the errors of the three methods appears, and the files are saved 
 
 ## Numbers and figures of the report
 
-The numbers and figures of the report come from three scripts, not from the notebook. They need the data and the maps `01_peanuts_light`, `08_peanuts_running`, `06_ziggy_and_fuzz` and `01_peanuts_light_N107520` in `outputs/wp1/` and can be reobtained using the following comands.
+The numbers and figures of the report come from three scripts, not from the notebook. They need the data and the maps `01_peanuts_light`, `08_peanuts_running`, `06_ziggy_and_fuzz` and `01_peanuts_light_N107520` in `outputs/wp1/` and can be reobtained using the following comands(it needs almost one giga of free space on the pc)
 
 ```
 python scripts/run_all_tests.py --plan     # only shows what would run
