@@ -43,7 +43,7 @@ frame_selection:
                                   # the accepted frame closest to the window centre is taken.
                                   # Higher = stricter (only very sharp frames), lower = accepts more blur
   blur_window: 10                 # integer >= 1: number of consecutive frames compared when picking a sharp one
-  baseline_threshold_deg: 3.0     # degrees > 0: a new keyframe is taken when the median triangulation angle with the
+  baseline_threshold_deg: 4.0     # degrees > 0: a new keyframe is taken when the median triangulation angle with the
                                   # last keyframe reaches this value. Higher = fewer keyframes, farther apart
   baseline_match_threshold: 30    # integer >= 1: minimum inlier matches to trust the angle of a pair;
                                   # with fewer matches the pair is treated as not usable
@@ -64,7 +64,7 @@ sfm:
   mapper:                         # COLMAP incremental mapper options (pycolmap.IncrementalPipelineOptions.mapper)
     init_min_tri_angle: 16        # degrees: minimum triangulation angle of the initial image pair (COLMAP default 16)
     init_min_num_inliers: 100     # integer: minimum inliers of the initial pair (COLMAP default 100)
-    filter_max_reproj_error: 2.0  # pixels: 3D points with a larger reprojection error are removed (COLMAP default 4)
+    filter_max_reproj_error: 4.0  # pixels: 3D points with a larger reprojection error are removed (COLMAP default 4)
     abs_pose_min_num_inliers: 60  # integer: minimum PnP inliers to register a new image (COLMAP default 30)
     abs_pose_min_inlier_ratio: 0.4  # from 0.0 to 1.0: minimum PnP inlier ratio to register a new image (COLMAP default 0.25)
                                     # higher values (these two) = fewer but safer registered images
