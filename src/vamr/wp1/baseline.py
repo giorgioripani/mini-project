@@ -182,7 +182,7 @@ def select_sequence_frames(seq: str, out_dir: str | Path, stride: int = 10, offs
 
     times = load_frame_times(seq)
     gt_times = load_groundtruth(seq)["t"]
-    first = gt_times[0] + t_start
+    first = gt_times[0] + (t_start or 0.0)
     last = gt_times[-1] if t_end is None else min(gt_times[-1], gt_times[0] + t_end)
     gaps = np.diff(times)
 
