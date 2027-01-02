@@ -95,7 +95,7 @@ It puts the code in `third_party/EI-Nexus/` and downloads two files of weights i
 
 ## 5. How to read a comparison
 
-The errors of WP2 and WP3 are in the table of `WP3_run.ipynb` and in the graph of section 7 of `main_notebook.ipynb`. The other values are columns of the diagnostics. The numbers of the report come from [WP4](../wp4/README.md).
+The errors of WP2 and WP3 are in the table of `WP3_run.ipynb` and in the graph of section 7 of `main_notebook.ipynb`. The other values are columns of the diagnostics. The numbers of the report come from [WP4](../wp4/README_wp4.md).
 
 | If… | It means… |
 |---|---|
